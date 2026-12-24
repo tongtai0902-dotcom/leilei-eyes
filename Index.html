@@ -27,6 +27,11 @@
       transition: transform 0.08s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
+    /* 對話氣泡浮現過渡 */
+    .bubble-transition {
+      transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
     /* 自訂滑桿樣式 */
     input[type="range"] {
       -webkit-appearance: none;
@@ -94,13 +99,15 @@
 
   <!-- 主互動舞台：Q 版水手服蕾蕾 -->
   <main id="stage" class="relative z-10 flex-1 w-full flex flex-col items-center justify-center px-4 touch-none cursor-pointer">
-    <!-- 互動角色容器 -->
-    <div class="relative w-full max-w-[360px] sm:max-w-[400px] aspect-square flex items-center justify-center">
-      <!-- 背景微光圓環 -->
-      <div class="absolute inset-4 rounded-full bg-gradient-to-b from-sky-400/15 via-pink-400/10 to-indigo-500/10 border border-white/10 shadow-2xl"></div>
+    <!-- 蕾蕾對話氣泡（說話時自動浮現） -->
+    <div id="speech-bubble" class="bubble-transition opacity-0 -translate-y-2 pointer-events-none mb-2 max-w-[320px] sm:max-w-[360px] bg-white/95 text-slate-800 px-4 py-2.5 rounded-2xl shadow-xl border-2 border-sky-300/80 text-sm font-medium text-center relative z-20">
+      <span id="speech-bubble-text">哈囉！我是蕾蕾～</span>
+      <div class="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3.5 h-3.5 bg-white border-r-2 border-b-2 border-sky-300/80 rotate-45"></div>
+    </div>
 
-      <!-- 分層式 SVG 角色：水藍色高馬尾 Q 版水手服蕾蕾 -->
-      <svg id="character-svg" viewBox="0 0 400 420" class="relative w-full h-full drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)] overflow-visible" aria-label="水手服蕾蕾角色">
+    <!-- 互動角色容器 -->
+    <div class="relative w-full max-w-[340px] sm:max-w-[380px] aspect-square flex items-center justify-center">
+      <svg id="character-svg" viewBox="0 0 384 410" class="w-full h-full drop-shadow-[0_18px_32px_rgba(0,0,0,0.55)] overflow-visible" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <!-- 髮色漸層 -->
           <linearGradient id="hair-grad" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -278,17 +285,24 @@
           <!-- 小巧鼻子點 -->
           <path d="M 190 247 Q 192 250 194 247" fill="none" stroke="#C99482" stroke-width="2.2" stroke-linecap="round" />
 
-          <!-- 開心張嘴燦笑 -->
-          <g>
-            <!-- 口腔底色 -->
-            <path d="M 168 266 Q 192 262 216 266 C 216 286, 206 296, 192 296 C 178 296, 168 286, 168 266 Z"
-                  fill="#9E3B4E" stroke="#2D2533" stroke-width="3.2" stroke-linejoin="round" />
-            <!-- 上排可愛小白牙 -->
-            <path d="M 171 267 Q 192 264 213 267 L 211 273 Q 192 271 173 273 Z"
-                  fill="#FFFFFF" />
-            <!-- 粉紅小舌頭 -->
-            <path d="M 176 284 Q 192 275 208 284 C 204 293, 198 295, 192 295 C 186 295, 180 293, 176 284 Z"
-                  fill="#F48A9A" />
+          <!-- 動態嘴巴群組（待機微笑 / 說話對嘴平滑切換） -->
+          <g id="mouth-group">
+            <!-- 待機可愛微笑（未說話時顯示） -->
+            <path id="mouth-idle" d="M 176 271 Q 192 281 208 271"
+                  fill="none" stroke="#2D2533" stroke-width="3.2" stroke-linecap="round" />
+
+            <!-- 說話動態張嘴（以嘴角中心 (192, 267) 垂直縮放模擬對嘴） -->
+            <g id="mouth-talk" opacity="0" transform="translate(192, 267) scale(1, 0.08)">
+              <!-- 口腔底色 -->
+              <path d="M -23 -1 Q 0 -5 23 -1 C 23 19, 13 30, 0 30 C -13 30, -23 19, -23 -1 Z"
+                    fill="#9E3B4E" stroke="#2D2533" stroke-width="3.2" stroke-linejoin="round" />
+              <!-- 上排可愛小白牙 -->
+              <path d="M -20 0 Q 0 -3 20 0 L 18 6 Q 0 4 -18 6 Z"
+                    fill="#FFFFFF" />
+              <!-- 粉紅小舌頭 -->
+              <path d="M -15 17 Q 0 8 15 17 C 11 26, 6 28, 0 28 C -6 28, -11 26, -15 17 Z"
+                    fill="#F48A9A" />
+            </g>
           </g>
 
           <!-- ===== 左眼 ===== -->
@@ -307,9 +321,11 @@
                 <ellipse cx="148" cy="224" rx="8.5" ry="10.5" fill="#132238" />
                 <!-- 下方透亮水藍反光 -->
                 <path d="M 137 236 Q 148 244 159 236" fill="none" stroke="#C4EEFF" stroke-width="4" stroke-linecap="round" opacity="0.85" />
-                <!-- 大高光點與小星光 -->
-                <ellipse cx="141" cy="214" rx="6.5" ry="7.5" fill="#FFFFFF" />
-                <circle cx="157" cy="233" r="3" fill="#FFFFFF" />
+                <!-- 大高光點與小星光（具微幅果凍慣性） -->
+                <g id="highlight-left">
+                  <ellipse cx="141" cy="214" rx="6.5" ry="7.5" fill="#FFFFFF" />
+                  <circle cx="157" cy="233" r="3" fill="#FFFFFF" />
+                </g>
               </g>
             </g>
 
@@ -319,9 +335,11 @@
               <path d="M 122 242 Q 148 254 174 242" fill="none" stroke="#2D2533" stroke-width="4.5" stroke-linecap="round" />
             </g>
 
-            <!-- 上眼線與三根外翹睫毛（左） -->
-            <path d="M 120 218 C 124 192, 168 190, 175 216" fill="none" stroke="#2D2533" stroke-width="5.5" stroke-linecap="round" />
-            <path d="M 122 212 L 112 204 M 126 204 L 118 195 M 133 198 L 128 189" stroke="#2D2533" stroke-width="3.2" stroke-linecap="round" />
+            <!-- 上眼線與三根外翹睫毛（左，隨視線上下微動） -->
+            <g id="upper-lid-left">
+              <path d="M 120 218 C 124 192, 168 190, 175 216" fill="none" stroke="#2D2533" stroke-width="5.5" stroke-linecap="round" />
+              <path d="M 122 212 L 112 204 M 126 204 L 118 195 M 133 198 L 128 189" stroke="#2D2533" stroke-width="3.2" stroke-linecap="round" />
+            </g>
             <!-- 下眼線 -->
             <path d="M 129 245 Q 148 253 167 245" fill="none" stroke="#2D2533" stroke-width="2.4" stroke-linecap="round" />
           </g>
@@ -342,9 +360,11 @@
                 <ellipse cx="236" cy="224" rx="8.5" ry="10.5" fill="#132238" />
                 <!-- 下方透亮水藍反光 -->
                 <path d="M 225 236 Q 236 244 247 236" fill="none" stroke="#C4EEFF" stroke-width="4" stroke-linecap="round" opacity="0.85" />
-                <!-- 大高光點與小星光 -->
-                <ellipse cx="229" cy="214" rx="6.5" ry="7.5" fill="#FFFFFF" />
-                <circle cx="245" cy="233" r="3" fill="#FFFFFF" />
+                <!-- 大高光點與小星光（具微幅果凍慣性） -->
+                <g id="highlight-right">
+                  <ellipse cx="229" cy="214" rx="6.5" ry="7.5" fill="#FFFFFF" />
+                  <circle cx="245" cy="233" r="3" fill="#FFFFFF" />
+                </g>
               </g>
             </g>
 
@@ -354,16 +374,20 @@
               <path d="M 210 242 Q 236 254 262 242" fill="none" stroke="#2D2533" stroke-width="4.5" stroke-linecap="round" />
             </g>
 
-            <!-- 上眼線與三根外翹睫毛（右） -->
-            <path d="M 209 216 C 216 190, 260 192, 264 218" fill="none" stroke="#2D2533" stroke-width="5.5" stroke-linecap="round" />
-            <path d="M 262 212 L 272 204 M 258 204 L 266 195 M 251 198 L 256 189" stroke="#2D2533" stroke-width="3.2" stroke-linecap="round" />
+            <!-- 上眼線與三根外翹睫毛（右，隨視線上下微動） -->
+            <g id="upper-lid-right">
+              <path d="M 209 216 C 216 190, 260 192, 264 218" fill="none" stroke="#2D2533" stroke-width="5.5" stroke-linecap="round" />
+              <path d="M 262 212 L 272 204 M 258 204 L 266 195 M 251 198 L 256 189" stroke="#2D2533" stroke-width="3.2" stroke-linecap="round" />
+            </g>
             <!-- 下眼線 -->
             <path d="M 217 245 Q 236 253 255 245" fill="none" stroke="#2D2533" stroke-width="2.4" stroke-linecap="round" />
           </g>
 
-          <!-- 細緻水藍色眉毛 -->
-          <path d="M 126 184 Q 148 174 168 182" fill="none" stroke="#2C5278" stroke-width="3.2" stroke-linecap="round" />
-          <path d="M 216 182 Q 236 174 258 184" fill="none" stroke="#2C5278" stroke-width="3.2" stroke-linecap="round" />
+          <!-- 細緻水藍色眉毛（隨視線上下聯動） -->
+          <g id="eyebrows">
+            <path d="M 126 184 Q 148 174 168 182" fill="none" stroke="#2C5278" stroke-width="3.2" stroke-linecap="round" />
+            <path d="M 216 182 Q 236 174 258 184" fill="none" stroke="#2C5278" stroke-width="3.2" stroke-linecap="round" />
+          </g>
         </g>
 
         <!-- ================================ -->
@@ -424,71 +448,116 @@
     </div>
 
     <!-- 底部操作提示文字 -->
-    <p id="sim-hint" class="mt-2 text-xs sm:text-sm text-slate-400 text-center transition-opacity duration-300">
-      用手指或滑鼠在畫面上滑動，蕾蕾的眼睛就會跟著你動喔！
+    <p id="sim-hint" class="mt-1 text-xs sm:text-sm text-slate-400 text-center transition-opacity duration-300">
+      滑動螢幕看眼球跟隨，或輕點蕾蕾／按下方語音鍵聊天！
     </p>
   </main>
 
   <!-- 底部控制列 -->
-  <footer class="relative z-20 w-full px-4 pb-5 pt-2 shrink-0">
-    <div class="max-w-md mx-auto flex items-center gap-3">
-      <!-- 開啟 / 停止前鏡頭主按鈕 -->
-      <button id="btn-camera" type="button" class="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-semibold py-3.5 px-5 rounded-2xl shadow-lg shadow-sky-500/25 transition active:scale-[0.98] disabled:opacity-60">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-        </svg>
-        <span id="btn-camera-label">開啟前鏡頭追蹤</span>
-      </button>
+  <footer class="relative z-20 w-full px-4 pb-5 pt-1 shrink-0">
+    <div class="max-w-md mx-auto space-y-2.5">
+      <!-- 語音互動快捷列 -->
+      <div class="flex items-center gap-2.5">
+        <!-- 對蕾蕾說話（語音辨識） -->
+        <button id="btn-mic" type="button" class="flex-1 flex items-center justify-center gap-2 bg-slate-900/90 hover:bg-slate-800 border border-pink-400/40 text-pink-200 font-medium py-3 px-4 rounded-2xl shadow-lg transition active:scale-[0.98]">
+          <svg id="mic-icon" class="w-5 h-5 text-pink-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+          </svg>
+          <span id="btn-mic-label" class="text-sm">對蕾蕾說話</span>
+        </button>
 
-      <!-- 設定抽屜開關按鈕 -->
-      <button id="btn-settings" type="button" class="bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 p-3.5 rounded-2xl shadow-lg transition active:scale-95" aria-label="追蹤設定">
-        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-        </svg>
-      </button>
+        <!-- 聽蕾蕾隨機打招呼 -->
+        <button id="btn-talk" type="button" class="flex items-center justify-center gap-1.5 bg-slate-900/90 hover:bg-slate-800 border border-sky-400/40 text-sky-200 font-medium py-3 px-4 rounded-2xl shadow-lg transition active:scale-[0.98] shrink-0">
+          <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+          </svg>
+          <span class="text-sm">打招呼</span>
+        </button>
+      </div>
+
+      <!-- 鏡頭與設定列 -->
+      <div class="flex items-center gap-2.5">
+        <!-- 開啟 / 停止前鏡頭主按鈕 -->
+        <button id="btn-camera" type="button" class="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-semibold py-3.5 px-4 rounded-2xl shadow-lg shadow-sky-500/25 transition active:scale-[0.98] disabled:opacity-60">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span id="btn-camera-label">開啟前鏡頭追蹤</span>
+        </button>
+
+        <!-- 一鍵校正視線中心按鈕 -->
+        <button id="btn-calibrate" type="button" title="校正目前姿勢為正中央" class="bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-sky-300 p-3.5 rounded-2xl shadow-lg transition active:scale-95" aria-label="校正視線中心">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v3m0 12v3m9-9h-3M6 12H3m14 0a5 5 0 11-10 0 5 5 0 0110 0z" />
+          </svg>
+        </button>
+
+        <!-- 設定抽屜開關按鈕 -->
+        <button id="btn-settings" type="button" class="bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 p-3.5 rounded-2xl shadow-lg transition active:scale-95" aria-label="追蹤設定">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+        </button>
+      </div>
     </div>
   </footer>
 
   <!-- 追蹤微調設定面板 -->
-  <div id="settings-drawer" class="hidden fixed inset-x-4 bottom-24 z-40 max-w-md mx-auto bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-3xl p-5 shadow-2xl space-y-4">
-    <div class="flex items-center justify-between">
-      <h2 class="text-sm font-bold text-white tracking-wide">追蹤與互動微調</h2>
+  <div id="settings-drawer" class="hidden fixed inset-x-4 bottom-36 z-40 max-w-md mx-auto bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-3xl p-5 shadow-2xl space-y-4">
+    <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+      <h2 class="text-sm font-semibold text-slate-100">追蹤與語音微調</h2>
       <button id="btn-close-settings" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg" aria-label="關閉設定">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
         </svg>
       </button>
     </div>
 
-    <!-- 鏡像反轉 -->
-    <label class="flex items-center justify-between text-sm text-slate-200 cursor-pointer">
-      <span>前鏡頭左右鏡像校正</span>
-      <input id="opt-mirror" type="checkbox" checked class="w-5 h-5 accent-sky-400 rounded" />
-    </label>
+    <div class="flex items-center justify-between gap-4 text-xs text-slate-300">
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input id="opt-mirror" type="checkbox" checked class="accent-sky-400 w-4 h-4 rounded" />
+        <span>左右鏡像校正</span>
+      </label>
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input id="opt-parallax" type="checkbox" checked class="accent-sky-400 w-4 h-4 rounded" />
+        <span>頭部立體視差</span>
+      </label>
+    </div>
 
-    <!-- 頭髮與頭部立體視差 -->
-    <label class="flex items-center justify-between text-sm text-slate-200 cursor-pointer">
-      <span>頭部與馬尾立體視差</span>
-      <input id="opt-parallax" type="checkbox" checked class="w-5 h-5 accent-sky-400 rounded" />
-    </label>
-
-    <!-- 靈敏度滑桿 -->
     <div class="space-y-1.5">
       <div class="flex justify-between text-xs text-slate-300">
         <span>前鏡頭靈敏度</span>
-        <span id="val-sensitivity" class="font-mono text-sky-400">1.8x</span>
+        <span id="val-sensitivity" class="font-mono text-sky-400">1.3x</span>
       </div>
-      <input id="opt-sensitivity" type="range" min="0.8" max="3.5" step="0.1" value="1.8" class="w-full" />
+      <input id="opt-sensitivity" type="range" min="0.6" max="3.0" step="0.1" value="1.3" class="w-full" />
     </div>
 
     <!-- 平滑度滑桿 -->
     <div class="space-y-1.5">
       <div class="flex justify-between text-xs text-slate-300">
-        <span>眼球跟隨平滑度</span>
-        <span id="val-smooth" class="font-mono text-sky-400">0.18</span>
+        <span>眼球跟隨柔軟度（越低越柔順）</span>
+        <span id="val-smooth" class="font-mono text-sky-400">0.14</span>
       </div>
-      <input id="opt-smooth" type="range" min="0.06" max="0.45" step="0.02" value="0.18" class="w-full" />
+      <input id="opt-smooth" type="range" min="0.06" max="0.40" step="0.02" value="0.14" class="w-full" />
+    </div>
+
+    <!-- 語音音調滑桿 -->
+    <div class="space-y-1.5 pt-2 border-t border-slate-800">
+      <div class="flex justify-between text-xs text-slate-300">
+        <span>蕾蕾聲音音調（越高越甜美）</span>
+        <span id="val-pitch" class="font-mono text-pink-400">1.25</span>
+      </div>
+      <input id="opt-pitch" type="range" min="0.8" max="1.6" step="0.05" value="1.25" class="w-full" />
+    </div>
+
+    <!-- 語音語速滑桿 -->
+    <div class="space-y-1.5">
+      <div class="flex justify-between text-xs text-slate-300">
+        <span>說話速度</span>
+        <span id="val-rate" class="font-mono text-pink-400">1.05x</span>
+      </div>
+      <input id="opt-rate" type="range" min="0.8" max="1.4" step="0.05" value="1.05" class="w-full" />
     </div>
   </div>
 
@@ -505,6 +574,13 @@
 
     const btnCamera = document.getElementById('btn-camera');
     const btnCameraLabel = document.getElementById('btn-camera-label');
+    const btnCalibrate = document.getElementById('btn-calibrate');
+    const btnMic = document.getElementById('btn-mic');
+    const btnMicLabel = document.getElementById('btn-mic-label');
+    const micIcon = document.getElementById('mic-icon');
+    const btnTalk = document.getElementById('btn-talk');
+    const speechBubble = document.getElementById('speech-bubble');
+    const speechBubbleText = document.getElementById('speech-bubble-text');
     const btnTogglePip = document.getElementById('btn-toggle-pip');
     const pipBtnLabel = document.getElementById('pip-btn-label');
     const pipContainer = document.getElementById('pip-container');
@@ -524,12 +600,23 @@
     const optParallax = document.getElementById('opt-parallax');
     const optSensitivity = document.getElementById('opt-sensitivity');
     const optSmooth = document.getElementById('opt-smooth');
+    const optPitch = document.getElementById('opt-pitch');
+    const optRate = document.getElementById('opt-rate');
     const valSensitivity = document.getElementById('val-sensitivity');
     const valSmooth = document.getElementById('val-smooth');
+    const valPitch = document.getElementById('val-pitch');
+    const valRate = document.getElementById('val-rate');
 
     // SVG 角色圖層
     const pupilLeft = document.getElementById('pupil-left');
     const pupilRight = document.getElementById('pupil-right');
+    const highlightLeft = document.getElementById('highlight-left');
+    const highlightRight = document.getElementById('highlight-right');
+    const upperLidLeft = document.getElementById('upper-lid-left');
+    const upperLidRight = document.getElementById('upper-lid-right');
+    const eyebrows = document.getElementById('eyebrows');
+    const mouthIdle = document.getElementById('mouth-idle');
+    const mouthTalk = document.getElementById('mouth-talk');
     const layerHead = document.getElementById('layer-head');
     const layerFrontHair = document.getElementById('layer-front-hair');
     const layerBackHair = document.getElementById('layer-back-hair');
@@ -537,37 +624,105 @@
     const blinkRight = document.getElementById('blink-right');
 
     // ==========================================
-    // 2. 狀態管理與參數設定
+    // 2. One-Euro 自適應濾波器（靜止不抖動、移動零遲滯）
+    // ==========================================
+    class OneEuroFilter {
+      constructor(minCutoff = 1.1, beta = 0.05, dCutoff = 1.0) {
+        this.minCutoff = minCutoff;
+        this.beta = beta;
+        this.dCutoff = dCutoff;
+        this.xPrev = null;
+        this.dxPrev = 0;
+      }
+      alpha(cutoff, dt) {
+        const tau = 1.0 / (2 * Math.PI * cutoff);
+        return 1.0 / (1.0 + tau / Math.max(dt, 0.001));
+      }
+      filter(x, dt) {
+        if (this.xPrev === null) {
+          this.xPrev = x;
+          this.dxPrev = 0;
+          return x;
+        }
+        const dx = (x - this.xPrev) / Math.max(dt, 0.001);
+        const aD = this.alpha(this.dCutoff, dt);
+        const dxHat = aD * dx + (1 - aD) * this.dxPrev;
+        const cutoff = this.minCutoff + this.beta * Math.abs(dxHat);
+        const aX = this.alpha(cutoff, dt);
+        const xHat = aX * x + (1 - aX) * this.xPrev;
+        this.xPrev = xHat;
+        this.dxPrev = dxHat;
+        return xHat;
+      }
+      reset(val = null) {
+        this.xPrev = val;
+        this.dxPrev = 0;
+      }
+    }
+
+    const filterX = new OneEuroFilter(1.0, 0.06, 1.0);
+    const filterY = new OneEuroFilter(1.0, 0.06, 1.0);
+
+    // ==========================================
+    // 3. 狀態管理與參數設定
     // ==========================================
     const state = {
       isCameraActive: false,
       isModelLoading: false,
       faceDetected: false,
       showPip: false,
-      // 目標座標 (-1 ~ 1) 與平滑後座標
+      // 目標座標 (-1 ~ 1)
       targetX: 0,
       targetY: 0,
-      currentX: 0,
-      currentY: 0,
+      // 雙重平滑座標：眼睛反應較快、頭部與高光略慢半拍（Live2D 層次感）
+      eyeX: 0,
+      eyeY: 0,
+      headX: 0,
+      headY: 0,
+      highlightX: 0,
+      highlightY: 0,
+      // 自然微掃視（避免定格像蠟像）
+      microX: 0,
+      microY: 0,
+      nextMicroTime: 0,
+      // 基準中心點（可透過一鍵校正調整，預設適應手機上方前鏡頭）
+      centerX: 0.5,
+      centerY: 0.45,
       // 使用者設定
       mirrorX: true,
       enableParallax: true,
-      sensitivity: 1.8,
-      smoothness: 0.18,
-      // 眼球最大偏移量（貼合蕾蕾大眼範圍）
-      maxEyeX: 10.5,
-      maxEyeY: 8.5,
-      // 偵測到的鼻尖點 (供 PiP 繪製)
+      sensitivity: 1.3,
+      smoothness: 0.14,
+      // 眼球安全偏移量（貼合 Q 版大眼比例，避免鬥雞眼或切邊）
+      maxEyeX: 7.2,
+      maxEyeY: 5.2,
+      // 呼吸律動與時間差
+      breathPhase: 0,
+      lastFrameTime: performance.now(),
+      lastDetectTime: performance.now(),
+      // 偵測到的臉部中心點 (供 PiP 繪製與校正)
       rawLandmark: null,
-      idleTimer: null
+      // 語音與動態嘴型狀態
+      isSpeaking: false,
+      isListening: false,
+      mouthOpen: 0,
+      syllablePulse: 0,
+      talkPhase: 0,
+      voicePitch: 1.25,
+      voiceRate: 1.05
     };
 
     let faceLandmarker = null;
     let mediaStream = null;
     let lastVideoTime = -1;
+    let speechRecognition = null;
+    let bubbleHideTimer = null;
+    let speakSafetyTimer = null;
+    let tapStartPos = null;
+    let lastTalkIndex = -1;
 
     // ==========================================
-    // 3. 工具函式
+    // 4. 工具函式
     // ==========================================
     function setStatus(text, colorClass) {
       if (statusText) statusText.textContent = text;
@@ -583,12 +738,20 @@
       if (noticeBanner) noticeBanner.classList.add('hidden');
     }
 
-    function clamp(val, min, max) {
-      return Math.max(min, Math.min(max, val));
+    // 橢圓軟性邊界：邊緣漸緩減速，避免僵硬撞牆
+    function applyEllipticalSoftClamp(x, y) {
+      let sx = Math.tanh(x * 1.05);
+      let sy = Math.tanh(y * 1.05);
+      const dist = Math.hypot(sx, sy);
+      if (dist > 1) {
+        sx /= dist;
+        sy /= dist;
+      }
+      return { x: sx, y: sy };
     }
 
     // ==========================================
-    // 4. 手指觸控與滑鼠即時追蹤
+    // 5. 手指觸控與滑鼠即時追蹤
     // ==========================================
     function updateTargetFromPointer(clientX, clientY) {
       if (state.isCameraActive && state.faceDetected) return;
@@ -598,28 +761,20 @@
       const centerX = rect.left + rect.width / 2;
       const centerY = rect.top + rect.height / 2;
 
-      const halfW = Math.max(rect.width * 0.42, 85);
-      const halfH = Math.max(rect.height * 0.42, 85);
+      const halfW = Math.max(rect.width * 0.45, 90);
+      const halfH = Math.max(rect.height * 0.45, 90);
 
-      state.targetX = clamp((clientX - centerX) / halfW, -1, 1);
-      state.targetY = clamp((clientY - centerY) / halfH, -1, 1);
+      const rawX = (clientX - centerX) / halfW;
+      const rawY = (clientY - centerY) / halfH;
+      const clamped = applyEllipticalSoftClamp(rawX, rawY);
 
-      if (simHint) simHint.style.opacity = '0.35';
-
-      // 停止滑動 2.2 秒後眼神自然回正
-      clearTimeout(state.idleTimer);
-      state.idleTimer = setTimeout(() => {
-        if (!state.isCameraActive) {
-          state.targetX = 0;
-          state.targetY = 0;
-          if (simHint) simHint.style.opacity = '1';
-        }
-      }, 2200);
+      state.targetX = clamped.x;
+      state.targetY = clamped.y;
     }
 
-    // 手機觸控監聽
     stageEl.addEventListener('touchstart', (e) => {
       if (e.touches && e.touches.length > 0) {
+        tapStartPos = { x: e.touches[0].clientX, y: e.touches[0].clientY, time: performance.now() };
         updateTargetFromPointer(e.touches[0].clientX, e.touches[0].clientY);
       }
     }, { passive: true });
@@ -631,10 +786,36 @@
       }
     }, { passive: false });
 
+    stageEl.addEventListener('touchend', (e) => {
+      if (tapStartPos && e.changedTouches && e.changedTouches.length > 0) {
+        const dx = e.changedTouches[0].clientX - tapStartPos.x;
+        const dy = e.changedTouches[0].clientY - tapStartPos.y;
+        const elapsed = performance.now() - tapStartPos.time;
+        // 若是短距離輕點蕾蕾，就讓她開心打招呼說話
+        if (Math.hypot(dx, dy) < 12 && elapsed < 320) {
+          speakRandomLine();
+        }
+      }
+      tapStartPos = null;
+    }, { passive: true });
+
     // 滑鼠與觸控筆監聽
     stageEl.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch') {
+        tapStartPos = { x: e.clientX, y: e.clientY, time: performance.now() };
         updateTargetFromPointer(e.clientX, e.clientY);
+      }
+    });
+
+    stageEl.addEventListener('pointerup', (e) => {
+      if (e.pointerType !== 'touch' && tapStartPos) {
+        const dx = e.clientX - tapStartPos.x;
+        const dy = e.clientY - tapStartPos.y;
+        const elapsed = performance.now() - tapStartPos.time;
+        if (Math.hypot(dx, dy) < 10 && elapsed < 320) {
+          speakRandomLine();
+        }
+        tapStartPos = null;
       }
     });
 
@@ -645,7 +826,7 @@
     });
 
     // ==========================================
-    // 5. 前鏡頭開啟與 MediaPipe 按需動態載入
+    // 6. 前鏡頭開啟與 MediaPipe 按需動態載入
     // ==========================================
     async function initFaceLandmarker() {
       if (faceLandmarker) return faceLandmarker;
@@ -701,6 +882,9 @@
         }
 
         state.isCameraActive = true;
+        filterX.reset();
+        filterY.reset();
+
         if (btnCameraLabel) btnCameraLabel.textContent = '停止前鏡頭追蹤';
         if (btnCamera) {
           btnCamera.classList.remove('from-sky-500', 'to-indigo-500', 'hover:from-sky-400', 'hover:to-indigo-400');
@@ -727,6 +911,8 @@
       state.isCameraActive = false;
       state.faceDetected = false;
       state.rawLandmark = null;
+      filterX.reset();
+      filterY.reset();
 
       if (mediaStream) {
         mediaStream.getTracks().forEach((track) => track.stop());
@@ -754,27 +940,51 @@
     }
 
     // ==========================================
-    // 6. 即時人臉偵測與角色渲染主迴圈
+    // 7. 即時人臉偵測（雙眼中點＋微幅轉頭融合）與角色渲染
     // ==========================================
     function detectFaceFrame() {
       if (!state.isCameraActive || !faceLandmarker || !videoEl || videoEl.readyState < 2) return;
 
       const nowInMs = performance.now();
       if (videoEl.currentTime !== lastVideoTime) {
+        const detectDt = Math.min((nowInMs - state.lastDetectTime) / 1000, 0.1);
+        state.lastDetectTime = nowInMs;
         lastVideoTime = videoEl.currentTime;
+
         const result = faceLandmarker.detectForVideo(videoEl, nowInMs);
 
         if (result.faceLandmarks && result.faceLandmarks.length > 0) {
-          const nose = result.faceLandmarks[0][1];
-          state.faceDetected = true;
-          state.rawLandmark = nose;
+          const lm = result.faceLandmarks[0];
+          // 使用雙眼外角中點作為基準，比單純鼻尖更穩、不易因低頭透視亂飄
+          const leftEyeOuter = lm[33];
+          const rightEyeOuter = lm[263];
+          const nose = lm[1];
 
-          let dx = (nose.x - 0.5) * 2 * state.sensitivity;
-          let dy = (nose.y - 0.5) * 2 * state.sensitivity;
+          const rawCenterX = (leftEyeOuter.x + rightEyeOuter.x) * 0.5;
+          const rawCenterY = (leftEyeOuter.y + rightEyeOuter.y) * 0.5;
+          const eyeSpan = Math.max(Math.hypot(rightEyeOuter.x - leftEyeOuter.x, rightEyeOuter.y - leftEyeOuter.y), 0.08);
+
+          // 融合少量頭部左右轉動（鼻尖相對於雙眼中點的偏移），提升自然直覺度
+          const yawOffset = ((nose.x - rawCenterX) / eyeSpan) * 0.14;
+
+          state.faceDetected = true;
+          state.rawLandmark = { x: rawCenterX, y: rawCenterY };
+
+          // One-Euro 自適應濾波：靜止穩如泰山，移動即時跟上
+          const smoothX = filterX.filter(rawCenterX + yawOffset, detectDt);
+          const smoothY = filterY.filter(rawCenterY, detectDt);
+
+          // 依臉部距離微調權重，確保手機拿近拿遠手感一致
+          const distanceScale = Math.min(Math.max(0.22 / eyeSpan, 0.75), 1.35);
+
+          let dx = (smoothX - state.centerX) * 2.1 * state.sensitivity * distanceScale;
+          let dy = (smoothY - state.centerY) * 1.9 * state.sensitivity * distanceScale;
           if (state.mirrorX) dx = -dx;
 
-          state.targetX = clamp(dx, -1, 1);
-          state.targetY = clamp(dy, -1, 1);
+          // 橢圓軟性邊界
+          const clamped = applyEllipticalSoftClamp(dx, dy);
+          state.targetX = clamped.x;
+          state.targetY = clamped.y;
           setStatus('追蹤成功：蕾蕾正在看著你', 'bg-emerald-400');
         } else {
           state.faceDetected = false;
@@ -801,10 +1011,9 @@
       if (state.rawLandmark) {
         const px = (1 - state.rawLandmark.x) * w;
         const py = state.rawLandmark.y * h;
-
         pipCtx.beginPath();
-        pipCtx.arc(px, py, 6, 0, Math.PI * 2);
-        pipCtx.fillStyle = 'rgba(56, 189, 248, 0.85)';
+        pipCtx.arc(px, py, 5, 0, Math.PI * 2);
+        pipCtx.fillStyle = '#38bdf8';
         pipCtx.fill();
         pipCtx.lineWidth = 2;
         pipCtx.strokeStyle = '#ffffff';
@@ -812,45 +1021,330 @@
       }
     }
 
-    function renderCharacter() {
-      // 平滑緩衝插值 (Lerp)
-      state.currentX += (state.targetX - state.currentX) * state.smoothness;
-      state.currentY += (state.targetY - state.currentY) * state.smoothness;
+    function renderCharacter(dt, now) {
+      // 隨機微幅自然眼神掃視（僅約 0.035 幅度，增添活靈活現的生命力）
+      if (now > state.nextMicroTime) {
+        state.microX = (Math.random() - 0.5) * 0.06;
+        state.microY = (Math.random() - 0.5) * 0.04;
+        state.nextMicroTime = now + 900 + Math.random() * 1800;
+      }
 
-      // 眼球瞳孔偏移（SVG 原生 translate 確保 iOS / Android 穩定）
-      const eyeX = (state.currentX * state.maxEyeX).toFixed(2);
-      const eyeY = (state.currentY * state.maxEyeY).toFixed(2);
-      const eyeTransform = `translate(${eyeX}, ${eyeY})`;
+      const goalX = state.targetX + state.microX;
+      const goalY = state.targetY + state.microY;
+
+      // 1. 眼睛先動（較快、靈動）
+      const eyeSpeed = 7.5 + state.smoothness * 42;
+      const eyeAlpha = 1 - Math.exp(-eyeSpeed * dt);
+      state.eyeX += (goalX - state.eyeX) * eyeAlpha;
+      state.eyeY += (goalY - state.eyeY) * eyeAlpha;
+
+      // 2. 頭部與頭髮慢半拍跟上（有重量感與慣性）
+      const headSpeed = 2.6 + state.smoothness * 14;
+      const headAlpha = 1 - Math.exp(-headSpeed * dt);
+      state.headX += (state.targetX - state.headX) * headAlpha;
+      state.headY += (state.targetY - state.headY) * headAlpha;
+
+      // 3. 眼球高光點微幅果凍延遲（水汪汪動漫感）
+      const hlAlpha = 1 - Math.exp(-5.5 * dt);
+      state.highlightX += (state.eyeX - state.highlightX) * hlAlpha;
+      state.highlightY += (state.eyeY - state.highlightY) * hlAlpha;
+
+      // 自然輕微呼吸上下起伏
+      state.breathPhase += dt * 1.75;
+      const breathY = Math.sin(state.breathPhase) * 1.3;
+
+      // 套用瞳孔位移
+      const px = (state.eyeX * state.maxEyeX).toFixed(2);
+      const py = (state.eyeY * state.maxEyeY).toFixed(2);
+      const eyeTransform = `translate(${px}, ${py})`;
       if (pupilLeft) pupilLeft.setAttribute('transform', eyeTransform);
       if (pupilRight) pupilRight.setAttribute('transform', eyeTransform);
 
-      // 頭部與前後髮立體視差
-      if (state.enableParallax) {
-        const headX = (state.currentX * 4.2).toFixed(2);
-        const headY = (state.currentY * 3.0).toFixed(2);
-        const frontHairX = (state.currentX * 6.0).toFixed(2);
-        const frontHairY = (state.currentY * 4.0).toFixed(2);
-        const backHairX = (-state.currentX * 3.2).toFixed(2);
-        const backHairY = (-state.currentY * 2.0).toFixed(2);
+      // 套用高光微幅水靈晃動
+      const hlDx = ((state.highlightX - state.eyeX) * 2.8).toFixed(2);
+      const hlDy = ((state.highlightY - state.eyeY) * 2.2).toFixed(2);
+      const hlTransform = `translate(${hlDx}, ${hlDy})`;
+      if (highlightLeft) highlightLeft.setAttribute('transform', hlTransform);
+      if (highlightRight) highlightRight.setAttribute('transform', hlTransform);
 
-        if (layerHead) layerHead.setAttribute('transform', `translate(${headX}, ${headY})`);
-        if (layerFrontHair) layerFrontHair.setAttribute('transform', `translate(${frontHairX}, ${frontHairY})`);
-        if (layerBackHair) layerBackHair.setAttribute('transform', `translate(${backHairX}, ${backHairY})`);
+      // 上眼線與眉毛隨垂直視線聯動（往下看時微垂，消除三白眼僵硬感）
+      const lidY = (state.eyeY > 0 ? state.eyeY * 2.8 : state.eyeY * 1.4).toFixed(2);
+      const browY = (state.eyeY * 2.2 - (state.isSpeaking ? 1.4 : 0)).toFixed(2);
+      if (upperLidLeft) upperLidLeft.setAttribute('transform', `translate(0, ${lidY})`);
+      if (upperLidRight) upperLidRight.setAttribute('transform', `translate(0, ${lidY})`);
+      if (eyebrows) eyebrows.setAttribute('transform', `translate(0, ${browY})`);
+
+      // 動態對嘴動畫（說話時隨多重正弦波＋音節脈衝開合，停下時平滑回到微笑）
+      let targetMouth = 0;
+      if (state.isSpeaking) {
+        state.talkPhase += dt * 15.5;
+        state.syllablePulse = Math.max(0, state.syllablePulse - dt * 4.2);
+        const wave = 0.42
+          + 0.30 * Math.sin(state.talkPhase)
+          + 0.18 * Math.sin(state.talkPhase * 2.3 + 0.7)
+          + 0.10 * Math.cos(state.talkPhase * 3.7);
+        targetMouth = Math.min(1, Math.max(0.12, wave + state.syllablePulse * 0.35));
+      }
+
+      const mouthAlpha = 1 - Math.exp(-(state.isSpeaking ? 26 : 16) * dt);
+      state.mouthOpen += (targetMouth - state.mouthOpen) * mouthAlpha;
+
+      if (mouthTalk && mouthIdle) {
+        if (state.mouthOpen > 0.04) {
+          mouthIdle.setAttribute('opacity', '0');
+          mouthTalk.setAttribute('opacity', '1');
+          // 張嘴時寬度微幅收窄、高度隨音量開合，呈現 Q 版自然口型
+          const scaleX = (0.86 + state.mouthOpen * 0.18).toFixed(3);
+          const scaleY = (0.14 + state.mouthOpen * 0.92).toFixed(3);
+          mouthTalk.setAttribute('transform', `translate(192, 267) scale(${scaleX}, ${scaleY})`);
+        } else {
+          mouthIdle.setAttribute('opacity', '1');
+          mouthTalk.setAttribute('opacity', '0');
+        }
+      }
+
+      // 頭部與前後髮立體視差＋自然微幅歪頭
+      if (state.enableParallax) {
+        const headTx = (state.headX * 4.2).toFixed(2);
+        const headTy = (state.headY * 2.8 + breathY).toFixed(2);
+        const frontHairTx = (state.headX * 5.8).toFixed(2);
+        const frontHairTy = (state.headY * 3.6 + breathY * 1.1).toFixed(2);
+        const backHairTx = (-state.headX * 3.0).toFixed(2);
+        const backHairTy = (-state.headY * 1.8 + breathY * 0.85).toFixed(2);
+        const headTilt = (state.headX * 2.8).toFixed(2);
+
+        if (layerHead) layerHead.setAttribute('transform', `translate(${headTx}, ${headTy}) rotate(${headTilt}, 192, 260)`);
+        if (layerFrontHair) layerFrontHair.setAttribute('transform', `translate(${frontHairTx}, ${frontHairTy}) rotate(${headTilt}, 192, 260)`);
+        if (layerBackHair) layerBackHair.setAttribute('transform', `translate(${backHairTx}, ${backHairTy}) rotate(${(state.headX * 1.8).toFixed(2)}, 192, 260)`);
       } else {
-        if (layerHead) layerHead.setAttribute('transform', 'translate(0, 0)');
-        if (layerFrontHair) layerFrontHair.setAttribute('transform', 'translate(0, 0)');
-        if (layerBackHair) layerBackHair.setAttribute('transform', 'translate(0, 0)');
+        if (layerHead) layerHead.setAttribute('transform', `translate(0, ${breathY.toFixed(2)})`);
+        if (layerFrontHair) layerFrontHair.setAttribute('transform', `translate(0, ${(breathY * 1.1).toFixed(2)})`);
+        if (layerBackHair) layerBackHair.setAttribute('transform', `translate(0, ${(breathY * 0.85).toFixed(2)})`);
       }
     }
 
-    function animateLoop() {
+    function animateLoop(now) {
+      const currentTime = now || performance.now();
+      const dt = Math.min((currentTime - state.lastFrameTime) / 1000, 0.05);
+      state.lastFrameTime = currentTime;
+
       detectFaceFrame();
-      renderCharacter();
+      renderCharacter(dt, currentTime);
       requestAnimationFrame(animateLoop);
     }
 
     // ==========================================
-    // 7. 自然隨機眨眼
+    // 8. 免費語音互動系統（Web Speech API：TTS + STT）
+    // ==========================================
+    const randomLines = [
+      '哈囉！我是蕾蕾，今天也請多多指教喔！',
+      '咦？你在看我嗎？我的眼睛有一直跟著你喔！',
+      '這套水手服是不是很可愛呢？粉紅色的蝴蝶結是我最喜歡的！',
+      '記得多喝水，休息一下看看遠方，不要盯著手機太久喔！',
+      '嘿嘿，戳我的話我會害羞啦！',
+      '隨時都可以按「對蕾蕾說話」跟我聊天喔！'
+    ];
+
+    function showBubble(text, autoHideMs = 0) {
+      if (!speechBubble || !speechBubbleText) return;
+      if (bubbleHideTimer) clearTimeout(bubbleHideTimer);
+      speechBubbleText.textContent = text;
+      speechBubble.classList.remove('opacity-0', '-translate-y-2');
+      speechBubble.classList.add('opacity-100', 'translate-y-0');
+
+      if (autoHideMs > 0) {
+        bubbleHideTimer = setTimeout(hideBubble, autoHideMs);
+      }
+    }
+
+    function hideBubble() {
+      if (!speechBubble) return;
+      speechBubble.classList.remove('opacity-100', 'translate-y-0');
+      speechBubble.classList.add('opacity-0', '-translate-y-2');
+    }
+
+    function pickBestZhVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      // 優先挑選台灣繁體中文女聲（如 iOS Meijia 或 Google 國語）
+      return (
+        voices.find((v) => v.lang === 'zh-TW' && /meijia|美佳|female|google|yating|hsiaochen/i.test(v.name)) ||
+        voices.find((v) => v.lang === 'zh-TW') ||
+        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('zh')) ||
+        null
+      );
+    }
+
+    function finishSpeaking() {
+      state.isSpeaking = false;
+      if (speakSafetyTimer) {
+        clearTimeout(speakSafetyTimer);
+        speakSafetyTimer = null;
+      }
+      if (bubbleHideTimer) clearTimeout(bubbleHideTimer);
+      bubbleHideTimer = setTimeout(hideBubble, 1800);
+    }
+
+    function speakText(text) {
+      if (!text) return;
+      showBubble(text);
+
+      // 若瀏覽器不支援語音合成，仍以模擬節奏動嘴展示
+      if (!('speechSynthesis' in window)) {
+        state.isSpeaking = true;
+        const approxMs = Math.min(Math.max(text.length * 220, 1400), 6000);
+        if (speakSafetyTimer) clearTimeout(speakSafetyTimer);
+        speakSafetyTimer = setTimeout(finishSpeaking, approxMs);
+        return;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'zh-TW';
+        utter.pitch = state.voicePitch;
+        utter.rate = state.voiceRate;
+
+        const chosenVoice = pickBestZhVoice();
+        if (chosenVoice) utter.voice = chosenVoice;
+
+        utter.onstart = () => {
+          state.isSpeaking = true;
+          state.syllablePulse = 1;
+        };
+
+        // 每次遇到字詞邊界就給嘴型一個自然開合脈衝
+        utter.onboundary = () => {
+          state.syllablePulse = 1;
+        };
+
+        utter.onend = finishSpeaking;
+        utter.onerror = finishSpeaking;
+
+        // 啟動語音並設定安全保底計時器（避免 iOS 偶爾漏發 onend）
+        state.isSpeaking = true;
+        if (speakSafetyTimer) clearTimeout(speakSafetyTimer);
+        const safetyMs = Math.min(Math.max((text.length * 360) / state.voiceRate + 1500, 2800), 14000);
+        speakSafetyTimer = setTimeout(finishSpeaking, safetyMs);
+
+        window.speechSynthesis.speak(utter);
+      } catch (err) {
+        finishSpeaking();
+      }
+    }
+
+    function speakRandomLine() {
+      let idx = Math.floor(Math.random() * randomLines.length);
+      if (idx === lastTalkIndex) idx = (idx + 1) % randomLines.length;
+      lastTalkIndex = idx;
+      speakText(randomLines[idx]);
+    }
+
+    function getLeileiReply(userText) {
+      const t = (userText || '').trim();
+      if (!t) return '咦？我沒有聽清楚耶，可以再說一次嗎？';
+
+      if (/早安|早上好/.test(t)) return '早安！今天也要元氣滿滿地加油喔！';
+      if (/午安|中午/.test(t)) return '午安呀！你吃午餐了嗎？要吃飽才有力氣喔！';
+      if (/晚安|睡覺|想睡/.test(t)) return '晚安～祝你有個甜美的夢，明天見喔！';
+      if (/你好|哈囉|嗨|安安/.test(t)) return '哈囉哈囉！很高興看到你，今天過得好嗎？';
+      if (/你是誰|名字|叫什麼/.test(t)) return '我是蕾蕾呀！穿著水手服、會一直看著你的專屬小夥伴！';
+      if (/可愛|漂亮|美|喜歡你|愛你/.test(t)) return '哇啊，謝謝你誇獎我！被你這麼說，我都要臉紅了啦！';
+      if (/累|辛苦|煩|難過|壓力/.test(t)) return '辛苦你了～深呼吸放輕鬆，蕾蕾會一直在這裡陪著你喔！';
+      if (/餓|吃什麼|晚餐|午餐|早餐/.test(t)) return '肚子餓了嗎？去吃點熱騰騰的好料犒賞自己吧！';
+      if (/幾點|時間/.test(t)) {
+        const now = new Date();
+        return `現在是 ${now.getHours()} 點 ${now.getMinutes()} 分喔！`;
+      }
+      if (/笑話|開心/.test(t)) return '跟你說喔，有一天小明問手機為什麼一直看他，結果手機說：因為蕾蕾在裡面呀！嘿嘿！';
+
+      return `你剛剛說「${t}」對吧？我有認真聽喔，真有趣！`;
+    }
+
+    function updateMicButtonUI(listening) {
+      state.isListening = listening;
+      if (btnMicLabel) btnMicLabel.textContent = listening ? '正在聆聽中...' : '對蕾蕾說話';
+      if (btnMic) {
+        btnMic.classList.toggle('border-rose-400', listening);
+        btnMic.classList.toggle('bg-rose-950/70', listening);
+        btnMic.classList.toggle('border-pink-400/40', !listening);
+      }
+      if (micIcon) {
+        micIcon.classList.toggle('animate-pulse', listening);
+        micIcon.classList.toggle('text-rose-400', listening);
+        micIcon.classList.toggle('text-pink-400', !listening);
+      }
+    }
+
+    function toggleListening() {
+      hideNotice();
+
+      if (state.isListening && speechRecognition) {
+        speechRecognition.stop();
+        updateMicButtonUI(false);
+        return;
+      }
+
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        showNotice('目前的瀏覽器不支援免費語音辨識，建議使用 iPhone Safari 或 Android Chrome 開啟，或直接按「打招呼」讓蕾蕾說話！');
+        return;
+      }
+
+      try {
+        // 先停止蕾蕾正在說的話，避免收到自己的聲音
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        state.isSpeaking = false;
+
+        speechRecognition = new SpeechRec();
+        speechRecognition.lang = 'zh-TW';
+        speechRecognition.interimResults = false;
+        speechRecognition.maxAlternatives = 1;
+
+        speechRecognition.onstart = () => {
+          updateMicButtonUI(true);
+          showBubble('我在聽喔，請說～');
+        };
+
+        speechRecognition.onresult = (event) => {
+          const transcript = event.results && event.results[0] && event.results[0][0]
+            ? event.results[0][0].transcript
+            : '';
+          updateMicButtonUI(false);
+          const reply = getLeileiReply(transcript);
+          speakText(reply);
+        };
+
+        speechRecognition.onerror = (event) => {
+          updateMicButtonUI(false);
+          if (event.error === 'not-allowed') {
+            showNotice('未取得麥克風權限，請在瀏覽器設定中允許麥克風存取，就能跟蕾蕾對話喔！');
+          } else if (event.error === 'no-speech') {
+            speakText('咦？剛剛好像沒有聽到聲音，可以再對我說一次嗎？');
+          } else {
+            hideBubble();
+          }
+        };
+
+        speechRecognition.onend = () => {
+          updateMicButtonUI(false);
+        };
+
+        speechRecognition.start();
+      } catch (err) {
+        updateMicButtonUI(false);
+        showNotice('無法啟動語音辨識，請確認在 HTTPS 網頁中開啟並允許麥克風權限。');
+      }
+    }
+
+    // 預先觸發瀏覽器載入語音清單
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+    }
+
+    // ==========================================
+    // 9. 自然隨機眨眼
     // ==========================================
     function scheduleBlink() {
       const nextDelay = 2400 + Math.random() * 3400;
@@ -867,8 +1361,16 @@
     }
 
     // ==========================================
-    // 8. UI 按鈕與設定控制綁定
+    // 10. UI 按鈕與設定控制綁定
     // ==========================================
+    if (btnMic) {
+      btnMic.addEventListener('click', toggleListening);
+    }
+
+    if (btnTalk) {
+      btnTalk.addEventListener('click', speakRandomLine);
+    }
+
     if (btnCamera) {
       btnCamera.addEventListener('click', () => {
         if (state.isCameraActive) {
@@ -884,6 +1386,25 @@
         state.showPip = !state.showPip;
         if (pipContainer) pipContainer.classList.toggle('hidden', !state.showPip);
         if (pipBtnLabel) pipBtnLabel.textContent = state.showPip ? '隱藏預覽' : '顯示預覽';
+      });
+    }
+
+    // 一鍵校正視線中心點（解決手機拿高拿低導致眼睛偏掉的問題）
+    if (btnCalibrate) {
+      btnCalibrate.addEventListener('click', () => {
+        if (state.isCameraActive && state.rawLandmark) {
+          state.centerX = state.rawLandmark.x;
+          state.centerY = state.rawLandmark.y;
+          filterX.reset(state.rawLandmark.x);
+          filterY.reset(state.rawLandmark.y);
+          setStatus('已將目前姿勢設為正中央！', 'bg-sky-400');
+        } else {
+          state.centerX = 0.5;
+          state.centerY = 0.45;
+          state.targetX = 0;
+          state.targetY = 0;
+          setStatus('已重設視線中心', 'bg-amber-400');
+        }
       });
     }
 
@@ -926,6 +1447,20 @@
       optSmooth.addEventListener('input', (e) => {
         state.smoothness = parseFloat(e.target.value);
         if (valSmooth) valSmooth.textContent = state.smoothness.toFixed(2);
+      });
+    }
+
+    if (optPitch) {
+      optPitch.addEventListener('input', (e) => {
+        state.voicePitch = parseFloat(e.target.value);
+        if (valPitch) valPitch.textContent = state.voicePitch.toFixed(2);
+      });
+    }
+
+    if (optRate) {
+      optRate.addEventListener('input', (e) => {
+        state.voiceRate = parseFloat(e.target.value);
+        if (valRate) valRate.textContent = `${state.voiceRate.toFixed(2)}x`;
       });
     }
 
