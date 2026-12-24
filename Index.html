@@ -720,459 +720,42 @@
     let speakSafetyTimer = null;
     let tapStartPos = null;
     let lastTalkIndex = -1;
+    let currentUtterance = null;
+    let speechStartWatchdog = null;
+    let isAudioUnlocked = false;
 
     // ==========================================
     // 4. 工具函式
-    // ==========================================
-    function setStatus(text, colorClass) {
-      if (statusText) statusText.textContent = text;
-      if (statusDot) statusDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${colorClass}`;
-    }
-
-    function showNotice(msg) {
-      if (noticeText) noticeText.textContent = msg;
-      if (noticeBanner) noticeBanner.classList.remove('hidden');
-    }
-
-    function hideNotice() {
-      if (noticeBanner) noticeBanner.classList.add('hidden');
-    }
-
-    // 橢圓軟性邊界：邊緣漸緩減速，避免僵硬撞牆
-    function applyEllipticalSoftClamp(x, y) {
-      let sx = Math.tanh(x * 1.05);
-      let sy = Math.tanh(y * 1.05);
-      const dist = Math.hypot(sx, sy);
-      if (dist > 1) {
-        sx /= dist;
-        sy /= dist;
-      }
-      return { x: sx, y: sy };
-    }
-
-    // ==========================================
-    // 5. 手指觸控與滑鼠即時追蹤
-    // ==========================================
-    function updateTargetFromPointer(clientX, clientY) {
-      if (state.isCameraActive && state.faceDetected) return;
-
-      const targetEl = characterSvg || stageEl;
-      const rect = targetEl.getBoundingClientRect();
-      const centerX = rect.left + rect.width / 2;
-      const centerY = rect.top + rect.height / 2;
-
-      const halfW = Math.max(rect.width * 0.45, 90);
-      const halfH = Math.max(rect.height * 0.45, 90);
-
-      const rawX = (clientX - centerX) / halfW;
-      const rawY = (clientY - centerY) / halfH;
-      const clamped = applyEllipticalSoftClamp(rawX, rawY);
-
-      state.targetX = clamped.x;
-      state.targetY = clamped.y;
-    }
-
-    stageEl.addEventListener('touchstart', (e) => {
-      if (e.touches && e.touches.length > 0) {
-        tapStartPos = { x: e.touches[0].clientX, y: e.touches[0].clientY, time: performance.now() };
-        updateTargetFromPointer(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    }, { passive: true });
-
-    stageEl.addEventListener('touchmove', (e) => {
-      if (e.touches && e.touches.length > 0) {
-        e.preventDefault();
-        updateTargetFromPointer(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    }, { passive: false });
-
-    stageEl.addEventListener('touchend', (e) => {
-      if (tapStartPos && e.changedTouches && e.changedTouches.length > 0) {
-        const dx = e.changedTouches[0].clientX - tapStartPos.x;
-        const dy = e.changedTouches[0].clientY - tapStartPos.y;
-        const elapsed = performance.now() - tapStartPos.time;
-        // 若是短距離輕點蕾蕾，就讓她開心打招呼說話
-        if (Math.hypot(dx, dy) < 12 && elapsed < 320) {
-          speakRandomLine();
-        }
-      }
-      tapStartPos = null;
-    }, { passive: true });
-
-    // 滑鼠與觸控筆監聽
-    stageEl.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'touch') {
-        tapStartPos = { x: e.clientX, y: e.clientY, time: performance.now() };
-        updateTargetFromPointer(e.clientX, e.clientY);
-      }
-    });
-
-    stageEl.addEventListener('pointerup', (e) => {
-      if (e.pointerType !== 'touch' && tapStartPos) {
-        const dx = e.clientX - tapStartPos.x;
-        const dy = e.clientY - tapStartPos.y;
-        const elapsed = performance.now() - tapStartPos.time;
-        if (Math.hypot(dx, dy) < 10 && elapsed < 320) {
-          speakRandomLine();
-        }
-        tapStartPos = null;
-      }
-    });
-
-    window.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'touch') {
-        updateTargetFromPointer(e.clientX, e.clientY);
-      }
-    });
-
-    // ==========================================
-    // 6. 前鏡頭開啟與 MediaPipe 按需動態載入
-    // ==========================================
-    async function initFaceLandmarker() {
-      if (faceLandmarker) return faceLandmarker;
-
-      state.isModelLoading = true;
-      setStatus('正在載入 AI 人臉模型...', 'bg-sky-400 animate-pulse');
-
-      const visionModule = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
-      const { FaceLandmarker, FilesetResolver } = visionModule;
-
-      const filesetResolver = await FilesetResolver.forVisionTasks(
-        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-      );
-
-      faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-        baseOptions: {
-          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-          delegate: 'GPU'
-        },
-        runningMode: 'VIDEO',
-        numFaces: 1
-      });
-
-      state.isModelLoading = false;
-      return faceLandmarker;
-    }
-
-    async function startCamera() {
-      hideNotice();
-
-      if (window.location.protocol === 'blob:' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showNotice('目前預覽視窗或非 HTTPS 環境不支援開啟前鏡頭，您仍可直接用手滑動螢幕測試蕾蕾的眼球跟隨！若要在手機開啟前鏡頭，請將此 HTML 檔放上 GitHub Pages 等 HTTPS 空間開啟。');
-        return;
-      }
-
-      try {
-        if (btnCamera) btnCamera.disabled = true;
-        if (btnCameraLabel) btnCameraLabel.textContent = '正在請求鏡頭權限...';
-
-        // 第一時間呼叫 getUserMedia，確保 Safari / iOS 使用者手勢有效
-        mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: 'user',
-            width: { ideal: 480 },
-            height: { ideal: 640 }
-          },
-          audio: false
-        });
-
-        if (videoEl) {
-          videoEl.srcObject = mediaStream;
-          await videoEl.play();
-        }
-
-        state.isCameraActive = true;
-        filterX.reset();
-        filterY.reset();
-
-        if (btnCameraLabel) btnCameraLabel.textContent = '停止前鏡頭追蹤';
-        if (btnCamera) {
-          btnCamera.classList.remove('from-sky-500', 'to-indigo-500', 'hover:from-sky-400', 'hover:to-indigo-400');
-          btnCamera.classList.add('from-rose-500', 'to-pink-600', 'hover:from-rose-400', 'hover:to-pink-500');
-        }
-        if (simHint) simHint.classList.add('hidden');
-
-        await initFaceLandmarker();
-        setStatus('前鏡頭追蹤中（請面向螢幕）', 'bg-emerald-400');
-      } catch (err) {
-        stopCamera();
-        const isPermissionErr = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
-        if (isPermissionErr) {
-          showNotice('未取得前鏡頭權限（或在預覽框中被瀏覽器封鎖）。您可以先用手滑動畫面體驗，或上傳至 HTTPS 網站後用手機開啟。');
-        } else {
-          showNotice(`無法啟動前鏡頭：${err && err.message ? err.message : '請確認裝置具備前鏡頭並使用 HTTPS 連線。'}`);
-        }
-      } finally {
-        if (btnCamera) btnCamera.disabled = false;
-      }
-    }
-
-    function stopCamera() {
-      state.isCameraActive = false;
-      state.faceDetected = false;
-      state.rawLandmark = null;
-      filterX.reset();
-      filterY.reset();
-
-      if (mediaStream) {
-        mediaStream.getTracks().forEach((track) => track.stop());
-        mediaStream = null;
-      }
-      if (videoEl) {
-        videoEl.srcObject = null;
-      }
-
-      if (btnCameraLabel) btnCameraLabel.textContent = '開啟前鏡頭追蹤';
-      if (btnCamera) {
-        btnCamera.classList.remove('from-rose-500', 'to-pink-600', 'hover:from-rose-400', 'hover:to-pink-500');
-        btnCamera.classList.add('from-sky-500', 'to-indigo-500', 'hover:from-sky-400', 'hover:to-indigo-400');
-      }
-
-      setStatus('待機模擬中（滑動螢幕測試）', 'bg-amber-400 animate-pulse');
-      if (simHint) {
-        simHint.classList.remove('hidden');
-        simHint.style.opacity = '1';
-      }
-
-      if (pipCtx && pipCanvas) {
-        pipCtx.clearRect(0, 0, pipCanvas.width, pipCanvas.height);
-      }
-    }
-
-    // ==========================================
-    // 7. 即時人臉偵測（雙眼中點＋微幅轉頭融合）與角色渲染
-    // ==========================================
-    function detectFaceFrame() {
-      if (!state.isCameraActive || !faceLandmarker || !videoEl || videoEl.readyState < 2) return;
-
-      const nowInMs = performance.now();
-      if (videoEl.currentTime !== lastVideoTime) {
-        const detectDt = Math.min((nowInMs - state.lastDetectTime) / 1000, 0.1);
-        state.lastDetectTime = nowInMs;
-        lastVideoTime = videoEl.currentTime;
-
-        const result = faceLandmarker.detectForVideo(videoEl, nowInMs);
-
-        if (result.faceLandmarks && result.faceLandmarks.length > 0) {
-          const lm = result.faceLandmarks[0];
-          // 使用雙眼外角中點作為基準，比單純鼻尖更穩、不易因低頭透視亂飄
-          const leftEyeOuter = lm[33];
-          const rightEyeOuter = lm[263];
-          const nose = lm[1];
-
-          const rawCenterX = (leftEyeOuter.x + rightEyeOuter.x) * 0.5;
-          const rawCenterY = (leftEyeOuter.y + rightEyeOuter.y) * 0.5;
-          const eyeSpan = Math.max(Math.hypot(rightEyeOuter.x - leftEyeOuter.x, rightEyeOuter.y - leftEyeOuter.y), 0.08);
-
-          // 融合少量頭部左右轉動（鼻尖相對於雙眼中點的偏移），提升自然直覺度
-          const yawOffset = ((nose.x - rawCenterX) / eyeSpan) * 0.14;
-
-          state.faceDetected = true;
-          state.rawLandmark = { x: rawCenterX, y: rawCenterY };
-
-          // One-Euro 自適應濾波：靜止穩如泰山，移動即時跟上
-          const smoothX = filterX.filter(rawCenterX + yawOffset, detectDt);
-          const smoothY = filterY.filter(rawCenterY, detectDt);
-
-          // 依臉部距離微調權重，確保手機拿近拿遠手感一致
-          const distanceScale = Math.min(Math.max(0.22 / eyeSpan, 0.75), 1.35);
-
-          let dx = (smoothX - state.centerX) * 2.1 * state.sensitivity * distanceScale;
-          let dy = (smoothY - state.centerY) * 1.9 * state.sensitivity * distanceScale;
-          if (state.mirrorX) dx = -dx;
-
-          // 橢圓軟性邊界
-          const clamped = applyEllipticalSoftClamp(dx, dy);
-          state.targetX = clamped.x;
-          state.targetY = clamped.y;
-          setStatus('追蹤成功：蕾蕾正在看著你', 'bg-emerald-400');
-        } else {
-          state.faceDetected = false;
-          state.rawLandmark = null;
-          state.targetX = 0;
-          state.targetY = 0;
-          setStatus('偵測中：請將臉部移入鏡頭內', 'bg-amber-400 animate-pulse');
-        }
-
-        drawPipOverlay();
-      }
-    }
-
-    function drawPipOverlay() {
-      if (!state.showPip || !pipCtx || !pipCanvas) return;
-      const w = (pipContainer && pipContainer.clientWidth) || 120;
-      const h = (pipContainer && pipContainer.clientHeight) || 150;
-      if (pipCanvas.width !== w || pipCanvas.height !== h) {
-        pipCanvas.width = w;
-        pipCanvas.height = h;
-      }
-
-      pipCtx.clearRect(0, 0, w, h);
-      if (state.rawLandmark) {
-        const px = (1 - state.rawLandmark.x) * w;
-        const py = state.rawLandmark.y * h;
-        pipCtx.beginPath();
-        pipCtx.arc(px, py, 5, 0, Math.PI * 2);
-        pipCtx.fillStyle = '#38bdf8';
-        pipCtx.fill();
-        pipCtx.lineWidth = 2;
-        pipCtx.strokeStyle = '#ffffff';
-        pipCtx.stroke();
-      }
-    }
-
-    function renderCharacter(dt, now) {
-      // 隨機微幅自然眼神掃視（僅約 0.035 幅度，增添活靈活現的生命力）
-      if (now > state.nextMicroTime) {
-        state.microX = (Math.random() - 0.5) * 0.06;
-        state.microY = (Math.random() - 0.5) * 0.04;
-        state.nextMicroTime = now + 900 + Math.random() * 1800;
-      }
-
-      const goalX = state.targetX + state.microX;
-      const goalY = state.targetY + state.microY;
-
-      // 1. 眼睛先動（較快、靈動）
-      const eyeSpeed = 7.5 + state.smoothness * 42;
-      const eyeAlpha = 1 - Math.exp(-eyeSpeed * dt);
-      state.eyeX += (goalX - state.eyeX) * eyeAlpha;
-      state.eyeY += (goalY - state.eyeY) * eyeAlpha;
-
-      // 2. 頭部與頭髮慢半拍跟上（有重量感與慣性）
-      const headSpeed = 2.6 + state.smoothness * 14;
-      const headAlpha = 1 - Math.exp(-headSpeed * dt);
-      state.headX += (state.targetX - state.headX) * headAlpha;
-      state.headY += (state.targetY - state.headY) * headAlpha;
-
-      // 3. 眼球高光點微幅果凍延遲（水汪汪動漫感）
-      const hlAlpha = 1 - Math.exp(-5.5 * dt);
-      state.highlightX += (state.eyeX - state.highlightX) * hlAlpha;
-      state.highlightY += (state.eyeY - state.highlightY) * hlAlpha;
-
-      // 自然輕微呼吸上下起伏
-      state.breathPhase += dt * 1.75;
-      const breathY = Math.sin(state.breathPhase) * 1.3;
-
-      // 套用瞳孔位移
-      const px = (state.eyeX * state.maxEyeX).toFixed(2);
-      const py = (state.eyeY * state.maxEyeY).toFixed(2);
-      const eyeTransform = `translate(${px}, ${py})`;
-      if (pupilLeft) pupilLeft.setAttribute('transform', eyeTransform);
-      if (pupilRight) pupilRight.setAttribute('transform', eyeTransform);
-
-      // 套用高光微幅水靈晃動
-      const hlDx = ((state.highlightX - state.eyeX) * 2.8).toFixed(2);
-      const hlDy = ((state.highlightY - state.eyeY) * 2.2).toFixed(2);
-      const hlTransform = `translate(${hlDx}, ${hlDy})`;
-      if (highlightLeft) highlightLeft.setAttribute('transform', hlTransform);
-      if (highlightRight) highlightRight.setAttribute('transform', hlTransform);
-
-      // 上眼線與眉毛隨垂直視線聯動（往下看時微垂，消除三白眼僵硬感）
-      const lidY = (state.eyeY > 0 ? state.eyeY * 2.8 : state.eyeY * 1.4).toFixed(2);
-      const browY = (state.eyeY * 2.2 - (state.isSpeaking ? 1.4 : 0)).toFixed(2);
-      if (upperLidLeft) upperLidLeft.setAttribute('transform', `translate(0, ${lidY})`);
-      if (upperLidRight) upperLidRight.setAttribute('transform', `translate(0, ${lidY})`);
-      if (eyebrows) eyebrows.setAttribute('transform', `translate(0, ${browY})`);
-
-      // 動態對嘴動畫（說話時隨多重正弦波＋音節脈衝開合，停下時平滑回到微笑）
-      let targetMouth = 0;
-      if (state.isSpeaking) {
-        state.talkPhase += dt * 15.5;
-        state.syllablePulse = Math.max(0, state.syllablePulse - dt * 4.2);
-        const wave = 0.42
-          + 0.30 * Math.sin(state.talkPhase)
-          + 0.18 * Math.sin(state.talkPhase * 2.3 + 0.7)
-          + 0.10 * Math.cos(state.talkPhase * 3.7);
-        targetMouth = Math.min(1, Math.max(0.12, wave + state.syllablePulse * 0.35));
-      }
-
-      const mouthAlpha = 1 - Math.exp(-(state.isSpeaking ? 26 : 16) * dt);
-      state.mouthOpen += (targetMouth - state.mouthOpen) * mouthAlpha;
-
-      if (mouthTalk && mouthIdle) {
-        if (state.mouthOpen > 0.04) {
-          mouthIdle.setAttribute('opacity', '0');
-          mouthTalk.setAttribute('opacity', '1');
-          // 張嘴時寬度微幅收窄、高度隨音量開合，呈現 Q 版自然口型
-          const scaleX = (0.86 + state.mouthOpen * 0.18).toFixed(3);
-          const scaleY = (0.14 + state.mouthOpen * 0.92).toFixed(3);
-          mouthTalk.setAttribute('transform', `translate(192, 267) scale(${scaleX}, ${scaleY})`);
-        } else {
-          mouthIdle.setAttribute('opacity', '1');
-          mouthTalk.setAttribute('opacity', '0');
-        }
-      }
-
-      // 頭部與前後髮立體視差＋自然微幅歪頭
-      if (state.enableParallax) {
-        const headTx = (state.headX * 4.2).toFixed(2);
-        const headTy = (state.headY * 2.8 + breathY).toFixed(2);
-        const frontHairTx = (state.headX * 5.8).toFixed(2);
-        const frontHairTy = (state.headY * 3.6 + breathY * 1.1).toFixed(2);
-        const backHairTx = (-state.headX * 3.0).toFixed(2);
-        const backHairTy = (-state.headY * 1.8 + breathY * 0.85).toFixed(2);
-        const headTilt = (state.headX * 2.8).toFixed(2);
-
-        if (layerHead) layerHead.setAttribute('transform', `translate(${headTx}, ${headTy}) rotate(${headTilt}, 192, 260)`);
-        if (layerFrontHair) layerFrontHair.setAttribute('transform', `translate(${frontHairTx}, ${frontHairTy}) rotate(${headTilt}, 192, 260)`);
-        if (layerBackHair) layerBackHair.setAttribute('transform', `translate(${backHairTx}, ${backHairTy}) rotate(${(state.headX * 1.8).toFixed(2)}, 192, 260)`);
-      } else {
-        if (layerHead) layerHead.setAttribute('transform', `translate(0, ${breathY.toFixed(2)})`);
-        if (layerFrontHair) layerFrontHair.setAttribute('transform', `translate(0, ${(breathY * 1.1).toFixed(2)})`);
-        if (layerBackHair) layerBackHair.setAttribute('transform', `translate(0, ${(breathY * 0.85).toFixed(2)})`);
-      }
-    }
-
-    function animateLoop(now) {
-      const currentTime = now || performance.now();
-      const dt = Math.min((currentTime - state.lastFrameTime) / 1000, 0.05);
-      state.lastFrameTime = currentTime;
-
-      detectFaceFrame();
-      renderCharacter(dt, currentTime);
-      requestAnimationFrame(animateLoop);
-    }
-
-    // ==========================================
-    // 8. 免費語音互動系統（Web Speech API：TTS + STT）
-    // ==========================================
-    const randomLines = [
-      '哈囉！我是蕾蕾，今天也請多多指教喔！',
-      '咦？你在看我嗎？我的眼睛有一直跟著你喔！',
-      '這套水手服是不是很可愛呢？粉紅色的蝴蝶結是我最喜歡的！',
-      '記得多喝水，休息一下看看遠方，不要盯著手機太久喔！',
-      '嘿嘿，戳我的話我會害羞啦！',
-      '隨時都可以按「對蕾蕾說話」跟我聊天喔！'
-    ];
-
-    function showBubble(text, autoHideMs = 0) {
-      if (!speechBubble || !speechBubbleText) return;
-      if (bubbleHideTimer) clearTimeout(bubbleHideTimer);
-      speechBubbleText.textContent = text;
-      speechBubble.classList.remove('opacity-0', '-translate-y-2');
-      speechBubble.classList.add('opacity-100', 'translate-y-0');
-
-      if (autoHideMs > 0) {
-        bubbleHideTimer = setTimeout(hideBubble, autoHideMs);
-      }
-    }
-
-    function hideBubble() {
-      if (!speechBubble) return;
-      speechBubble.classList.remove('opacity-100', 'translate-y-0');
-      speechBubble.classList.add('opacity-0', '-translate-y-2');
-    }
-
+// ... existing code ... -->
     function pickBestZhVoice() {
       if (!('speechSynthesis' in window)) return null;
       const voices = window.speechSynthesis.getVoices() || [];
-      // 優先挑選台灣繁體中文女聲（如 iOS Meijia 或 Google 國語）
+      // 優先挑選本機已下載的台灣繁體中文女聲（避免 iOS 選到未下載的雲端語音而無聲）
+      const localTwVoices = voices.filter((v) => v.lang && v.lang.replace('_', '-').toLowerCase() === 'zh-tw' && v.localService);
+      if (localTwVoices.length > 0) {
+        return (
+          localTwVoices.find((v) => /meijia|美佳|female|google|yating|hsiaochen/i.test(v.name)) ||
+          localTwVoices[0]
+        );
+      }
       return (
-        voices.find((v) => v.lang === 'zh-TW' && /meijia|美佳|female|google|yating|hsiaochen/i.test(v.name)) ||
-        voices.find((v) => v.lang === 'zh-TW') ||
+        voices.find((v) => v.lang && v.lang.replace('_', '-').toLowerCase() === 'zh-tw') ||
         voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('zh')) ||
         null
       );
+    }
+
+    // 在使用者點擊當下同步解鎖 iOS Safari 語音播放權限（供語音辨識非同步回覆使用）
+    function unlockSpeechAudio() {
+      if (isAudioUnlocked || !('speechSynthesis' in window)) return;
+      try {
+        const silent = new SpeechSynthesisUtterance('');
+        silent.volume = 0;
+        window.speechSynthesis.speak(silent);
+        isAudioUnlocked = true;
+      } catch (err) {
+        // 忽略解鎖異常
+      }
     }
 
     function finishSpeaking() {
@@ -1180,6 +763,10 @@
       if (speakSafetyTimer) {
         clearTimeout(speakSafetyTimer);
         speakSafetyTimer = null;
+      }
+      if (speechStartWatchdog) {
+        clearTimeout(speechStartWatchdog);
+        speechStartWatchdog = null;
       }
       if (bubbleHideTimer) clearTimeout(bubbleHideTimer);
       bubbleHideTimer = setTimeout(hideBubble, 1800);
@@ -1199,16 +786,35 @@
       }
 
       try {
-        window.speechSynthesis.cancel();
+        const synth = window.speechSynthesis;
+        // 避免 iOS Safari 在閒置時呼叫 cancel() 導致下一句被吞音
+        if (synth.speaking || synth.pending) {
+          synth.cancel();
+        }
+        if (synth.paused) {
+          synth.resume();
+        }
+
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = 'zh-TW';
+        utter.volume = 1;
         utter.pitch = state.voicePitch;
         utter.rate = state.voiceRate;
 
         const chosenVoice = pickBestZhVoice();
         if (chosenVoice) utter.voice = chosenVoice;
 
+        // 保留全域參照，防止 Safari/Chrome 提早垃圾回收導致沒聲音
+        currentUtterance = utter;
+        let hasStarted = false;
+
         utter.onstart = () => {
+          hasStarted = true;
+          isAudioUnlocked = true;
+          if (speechStartWatchdog) {
+            clearTimeout(speechStartWatchdog);
+            speechStartWatchdog = null;
+          }
           state.isSpeaking = true;
           state.syllablePulse = 1;
         };
@@ -1218,8 +824,15 @@
           state.syllablePulse = 1;
         };
 
-        utter.onend = finishSpeaking;
-        utter.onerror = finishSpeaking;
+        utter.onend = () => {
+          currentUtterance = null;
+          finishSpeaking();
+        };
+
+        utter.onerror = () => {
+          currentUtterance = null;
+          finishSpeaking();
+        };
 
         // 啟動語音並設定安全保底計時器（避免 iOS 偶爾漏發 onend）
         state.isSpeaking = true;
@@ -1227,246 +840,28 @@
         const safetyMs = Math.min(Math.max((text.length * 360) / state.voiceRate + 1500, 2800), 14000);
         speakSafetyTimer = setTimeout(finishSpeaking, safetyMs);
 
-        window.speechSynthesis.speak(utter);
+        // 若超過 1.2 秒系統仍未觸發發聲，顯示 iPhone 靜音／預覽框排查提示
+        if (speechStartWatchdog) clearTimeout(speechStartWatchdog);
+        speechStartWatchdog = setTimeout(() => {
+          if (!hasStarted && state.isSpeaking) {
+            showNotice('目前沒聽到聲音嗎？請確認：(1) iPhone 側邊靜音開關已關閉並調高媒體音量；(2) 若在預覽視窗測試，請上傳後用 Safari 開啟網址才能正常發聲。');
+          }
+        }, 1200);
+
+        synth.speak(utter);
       } catch (err) {
         finishSpeaking();
       }
     }
-
-    function speakRandomLine() {
-      let idx = Math.floor(Math.random() * randomLines.length);
-      if (idx === lastTalkIndex) idx = (idx + 1) % randomLines.length;
-      lastTalkIndex = idx;
-      speakText(randomLines[idx]);
-    }
-
-    function getLeileiReply(userText) {
-      const t = (userText || '').trim();
-      if (!t) return '咦？我沒有聽清楚耶，可以再說一次嗎？';
-
-      if (/早安|早上好/.test(t)) return '早安！今天也要元氣滿滿地加油喔！';
-      if (/午安|中午/.test(t)) return '午安呀！你吃午餐了嗎？要吃飽才有力氣喔！';
-      if (/晚安|睡覺|想睡/.test(t)) return '晚安～祝你有個甜美的夢，明天見喔！';
-      if (/你好|哈囉|嗨|安安/.test(t)) return '哈囉哈囉！很高興看到你，今天過得好嗎？';
-      if (/你是誰|名字|叫什麼/.test(t)) return '我是蕾蕾呀！穿著水手服、會一直看著你的專屬小夥伴！';
-      if (/可愛|漂亮|美|喜歡你|愛你/.test(t)) return '哇啊，謝謝你誇獎我！被你這麼說，我都要臉紅了啦！';
-      if (/累|辛苦|煩|難過|壓力/.test(t)) return '辛苦你了～深呼吸放輕鬆，蕾蕾會一直在這裡陪著你喔！';
-      if (/餓|吃什麼|晚餐|午餐|早餐/.test(t)) return '肚子餓了嗎？去吃點熱騰騰的好料犒賞自己吧！';
-      if (/幾點|時間/.test(t)) {
-        const now = new Date();
-        return `現在是 ${now.getHours()} 點 ${now.getMinutes()} 分喔！`;
-      }
-      if (/笑話|開心/.test(t)) return '跟你說喔，有一天小明問手機為什麼一直看他，結果手機說：因為蕾蕾在裡面呀！嘿嘿！';
-
-      return `你剛剛說「${t}」對吧？我有認真聽喔，真有趣！`;
-    }
-
-    function updateMicButtonUI(listening) {
-      state.isListening = listening;
-      if (btnMicLabel) btnMicLabel.textContent = listening ? '正在聆聽中...' : '對蕾蕾說話';
-      if (btnMic) {
-        btnMic.classList.toggle('border-rose-400', listening);
-        btnMic.classList.toggle('bg-rose-950/70', listening);
-        btnMic.classList.toggle('border-pink-400/40', !listening);
-      }
-      if (micIcon) {
-        micIcon.classList.toggle('animate-pulse', listening);
-        micIcon.classList.toggle('text-rose-400', listening);
-        micIcon.classList.toggle('text-pink-400', !listening);
-      }
-    }
-
+// ... existing code ... -->
     function toggleListening() {
       hideNotice();
+      // 點擊麥克風時先同步解鎖 iOS 語音播放，確保辨識完能順利回覆出聲
+      unlockSpeechAudio();
 
       if (state.isListening && speechRecognition) {
         speechRecognition.stop();
         updateMicButtonUI(false);
         return;
       }
-
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRec) {
-        showNotice('目前的瀏覽器不支援免費語音辨識，建議使用 iPhone Safari 或 Android Chrome 開啟，或直接按「打招呼」讓蕾蕾說話！');
-        return;
-      }
-
-      try {
-        // 先停止蕾蕾正在說的話，避免收到自己的聲音
-        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-        state.isSpeaking = false;
-
-        speechRecognition = new SpeechRec();
-        speechRecognition.lang = 'zh-TW';
-        speechRecognition.interimResults = false;
-        speechRecognition.maxAlternatives = 1;
-
-        speechRecognition.onstart = () => {
-          updateMicButtonUI(true);
-          showBubble('我在聽喔，請說～');
-        };
-
-        speechRecognition.onresult = (event) => {
-          const transcript = event.results && event.results[0] && event.results[0][0]
-            ? event.results[0][0].transcript
-            : '';
-          updateMicButtonUI(false);
-          const reply = getLeileiReply(transcript);
-          speakText(reply);
-        };
-
-        speechRecognition.onerror = (event) => {
-          updateMicButtonUI(false);
-          if (event.error === 'not-allowed') {
-            showNotice('未取得麥克風權限，請在瀏覽器設定中允許麥克風存取，就能跟蕾蕾對話喔！');
-          } else if (event.error === 'no-speech') {
-            speakText('咦？剛剛好像沒有聽到聲音，可以再對我說一次嗎？');
-          } else {
-            hideBubble();
-          }
-        };
-
-        speechRecognition.onend = () => {
-          updateMicButtonUI(false);
-        };
-
-        speechRecognition.start();
-      } catch (err) {
-        updateMicButtonUI(false);
-        showNotice('無法啟動語音辨識，請確認在 HTTPS 網頁中開啟並允許麥克風權限。');
-      }
-    }
-
-    // 預先觸發瀏覽器載入語音清單
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.getVoices();
-      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
-    }
-
-    // ==========================================
-    // 9. 自然隨機眨眼
-    // ==========================================
-    function scheduleBlink() {
-      const nextDelay = 2400 + Math.random() * 3400;
-      setTimeout(() => {
-        if (blinkLeft) blinkLeft.style.transform = 'scaleY(1)';
-        if (blinkRight) blinkRight.style.transform = 'scaleY(1)';
-
-        setTimeout(() => {
-          if (blinkLeft) blinkLeft.style.transform = 'scaleY(0)';
-          if (blinkRight) blinkRight.style.transform = 'scaleY(0)';
-          scheduleBlink();
-        }, 120);
-      }, nextDelay);
-    }
-
-    // ==========================================
-    // 10. UI 按鈕與設定控制綁定
-    // ==========================================
-    if (btnMic) {
-      btnMic.addEventListener('click', toggleListening);
-    }
-
-    if (btnTalk) {
-      btnTalk.addEventListener('click', speakRandomLine);
-    }
-
-    if (btnCamera) {
-      btnCamera.addEventListener('click', () => {
-        if (state.isCameraActive) {
-          stopCamera();
-        } else {
-          startCamera();
-        }
-      });
-    }
-
-    if (btnTogglePip) {
-      btnTogglePip.addEventListener('click', () => {
-        state.showPip = !state.showPip;
-        if (pipContainer) pipContainer.classList.toggle('hidden', !state.showPip);
-        if (pipBtnLabel) pipBtnLabel.textContent = state.showPip ? '隱藏預覽' : '顯示預覽';
-      });
-    }
-
-    // 一鍵校正視線中心點（解決手機拿高拿低導致眼睛偏掉的問題）
-    if (btnCalibrate) {
-      btnCalibrate.addEventListener('click', () => {
-        if (state.isCameraActive && state.rawLandmark) {
-          state.centerX = state.rawLandmark.x;
-          state.centerY = state.rawLandmark.y;
-          filterX.reset(state.rawLandmark.x);
-          filterY.reset(state.rawLandmark.y);
-          setStatus('已將目前姿勢設為正中央！', 'bg-sky-400');
-        } else {
-          state.centerX = 0.5;
-          state.centerY = 0.45;
-          state.targetX = 0;
-          state.targetY = 0;
-          setStatus('已重設視線中心', 'bg-amber-400');
-        }
-      });
-    }
-
-    if (btnSettings) {
-      btnSettings.addEventListener('click', () => {
-        if (settingsDrawer) settingsDrawer.classList.toggle('hidden');
-      });
-    }
-
-    if (btnCloseSettings) {
-      btnCloseSettings.addEventListener('click', () => {
-        if (settingsDrawer) settingsDrawer.classList.add('hidden');
-      });
-    }
-
-    if (btnCloseNotice) {
-      btnCloseNotice.addEventListener('click', hideNotice);
-    }
-
-    if (optMirror) {
-      optMirror.addEventListener('change', (e) => {
-        state.mirrorX = e.target.checked;
-      });
-    }
-
-    if (optParallax) {
-      optParallax.addEventListener('change', (e) => {
-        state.enableParallax = e.target.checked;
-      });
-    }
-
-    if (optSensitivity) {
-      optSensitivity.addEventListener('input', (e) => {
-        state.sensitivity = parseFloat(e.target.value);
-        if (valSensitivity) valSensitivity.textContent = `${state.sensitivity.toFixed(1)}x`;
-      });
-    }
-
-    if (optSmooth) {
-      optSmooth.addEventListener('input', (e) => {
-        state.smoothness = parseFloat(e.target.value);
-        if (valSmooth) valSmooth.textContent = state.smoothness.toFixed(2);
-      });
-    }
-
-    if (optPitch) {
-      optPitch.addEventListener('input', (e) => {
-        state.voicePitch = parseFloat(e.target.value);
-        if (valPitch) valPitch.textContent = state.voicePitch.toFixed(2);
-      });
-    }
-
-    if (optRate) {
-      optRate.addEventListener('input', (e) => {
-        state.voiceRate = parseFloat(e.target.value);
-        if (valRate) valRate.textContent = `${state.voiceRate.toFixed(2)}x`;
-      });
-    }
-
-    // 立即啟動動畫迴圈與自然眨眼
-    animateLoop();
-    scheduleBlink();
-  </script>
-</body>
-</html>
+// ... existing code ... -->
