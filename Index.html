@@ -825,6 +825,44 @@
       speechBubble.classList.add('opacity-0', '-translate-y-2');
     }
 
+    // 更新頂部狀態列文字與燈號
+    function updateStatus(text, dotClass) {
+      if (statusText) statusText.textContent = text;
+      if (statusDot && dotClass) {
+        statusDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`;
+      }
+    }
+
+    // 挑選最適合的繁體中文語音（優先使用 iOS 美佳或本機繁中語音）
+    function pickBestZhVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (!voices.length) return null;
+      const zhTwVoices = voices.filter((v) => /zh[-_]?TW/i.test(v.lang));
+      return (
+        zhTwVoices.find((v) => /Meijia|Mei-Jia|美佳|HsiaoChen|Yating|Google/i.test(v.name)) ||
+        zhTwVoices.find((v) => v.localService) ||
+        zhTwVoices[0] ||
+        voices.find((v) => /^zh/i.test(v.lang)) ||
+        null
+      );
+    }
+
+    // 在使用者點擊當下靜音觸發一次 TTS，解鎖 iOS Safari 非同步語音播放權限
+    function unlockSpeechAudio() {
+      if (isAudioUnlocked || !('speechSynthesis' in window)) return;
+      try {
+        const silentUtter = new SpeechSynthesisUtterance(' ');
+        silentUtter.lang = 'zh-TW';
+        silentUtter.volume = 0;
+        silentUtter.rate = 2;
+        window.speechSynthesis.speak(silentUtter);
+        isAudioUnlocked = true;
+      } catch (err) {
+        // 忽略瀏覽器解鎖異常
+      }
+    }
+
     // ==========================================
     // 5. 免費版語音合成 (TTS)、語音辨識 (STT) 與嘴型同步
     // ==========================================
@@ -990,6 +1028,12 @@
     function speakText(text, userText = '') {
       if (!text) return;
       showBubble(text, userText);
+      if (!('speechSynthesis' in window)) {
+        state.isSpeaking = true;
+        if (speakSafetyTimer) clearTimeout(speakSafetyTimer);
+        speakSafetyTimer = setTimeout(finishSpeaking, Math.max(text.length * 220, 1800));
+        return;
+      }
       try {
         const synth = window.speechSynthesis;
         // 避免 iOS Safari 在閒置時呼叫 cancel() 導致下一句被吞音
@@ -1135,6 +1179,10 @@
 
           speechRecognition.onend = () => {
             updateMicButtonUI(false);
+            // iPhone Safari 結束語音辨識後，確保前鏡頭影像不會被系統暫停
+            if (state.isCameraActive && videoEl && videoEl.paused) {
+              videoEl.play().catch(() => {});
+            }
           };
         }
 
