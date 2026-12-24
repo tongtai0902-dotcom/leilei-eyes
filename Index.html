@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>蕾蕾 AI 眼球跟隨角色</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入中英文字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* 眨眼眼皮平滑過渡 */
+    .eyelid-cover {
+      transform-box: fill-box;
+      transform-origin: center top;
+      transform: scaleY(0);
+      transition: transform 0.08s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* 自訂滑桿樣式 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.16);
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 h-[100dvh] w-full overflow-hidden flex flex-col relative">
+
+  <!-- 柔和背景氛圍光暈 -->
+  <div class="pointer-events-none fixed inset-0 overflow-hidden z-0">
+    <div class="absolute -top-24 -left-24 w-80 h-80 bg-sky-500/20 rounded-full blur-3xl"></div>
+    <div class="absolute bottom-10 -right-24 w-80 h-80 bg-pink-500/15 rounded-full blur-3xl"></div>
+  </div>
+
+  <!-- 頂部狀態列 -->
+  <header class="relative z-20 w-full px-4 pt-4 pb-2 flex items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2.5 bg-slate-900/80 backdrop-blur-md border border-slate-800 px-3.5 py-2 rounded-full shadow-lg min-w-0">
+      <span id="status-dot" class="w-2.5 h-2.5 rounded-full shrink-0 bg-amber-400 animate-pulse"></span>
+      <span id="status-text" class="text-xs sm:text-sm font-medium text-slate-200 truncate">待機模擬中（滑動螢幕測試）</span>
+    </div>
+
+    <!-- 鏡頭小視窗開關 -->
+    <button id="btn-toggle-pip" type="button" class="flex items-center gap-1.5 bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-slate-700/80 text-slate-200 px-3 py-2 rounded-full text-xs font-medium transition active:scale-95 shrink-0">
+      <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+      </svg>
+      <span id="pip-btn-label">顯示預覽</span>
+    </button>
+  </header>
+
+  <!-- 友善提示橫幅（取代 alert） -->
+  <div id="notice-banner" class="hidden relative z-30 mx-4 mt-1 bg-slate-900/95 border border-sky-500/40 text-slate-200 px-4 py-3 rounded-2xl shadow-xl text-xs sm:text-sm leading-relaxed flex items-start justify-between gap-3">
+    <p id="notice-text" class="flex-1"></p>
+    <button id="btn-close-notice" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg shrink-0" aria-label="關閉提示">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- 右上角 PiP 前鏡頭預覽小視窗 -->
+  <div id="pip-container" class="hidden fixed top-16 right-4 z-30 w-28 h-36 sm:w-32 sm:h-40 rounded-2xl overflow-hidden border-2 border-sky-400/60 bg-slate-900 shadow-2xl">
+    <video id="webcam-video" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+    <canvas id="pip-overlay" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+    <div class="absolute bottom-1 left-1/2 -translate-x-1/2 bg-black/60 text-[10px] text-sky-200 px-2 py-0.5 rounded-full whitespace-nowrap">
+      前鏡頭偵測
+    </div>
+  </div>
+
+  <!-- 主互動舞台：Q 版水手服蕾蕾 -->
+  <main id="stage" class="relative z-10 flex-1 w-full flex flex-col items-center justify-center px-4 touch-none cursor-pointer">
+    <!-- 互動角色容器 -->
+    <div class="relative w-full max-w-[360px] sm:max-w-[400px] aspect-square flex items-center justify-center">
+      <!-- 背景微光圓環 -->
+      <div class="absolute inset-4 rounded-full bg-gradient-to-b from-sky-400/15 via-pink-400/10 to-indigo-500/10 border border-white/10 shadow-2xl"></div>
+
+      <!-- 分層式 SVG 角色：水藍色高馬尾 Q 版水手服蕾蕾 -->
+      <svg id="character-svg" viewBox="0 0 400 420" class="relative w-full h-full drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)] overflow-visible" aria-label="水手服蕾蕾角色">
+        <defs>
+          <!-- 髮色漸層 -->
+          <linearGradient id="hair-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#AEE4FF" />
+            <stop offset="55%" stop-color="#83CDF5" />
+            <stop offset="100%" stop-color="#5EB3E6" />
+          </linearGradient>
+          <linearGradient id="hair-back-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#9BD9FA" />
+            <stop offset="60%" stop-color="#6BBBE8" />
+            <stop offset="100%" stop-color="#4A99CF" />
+          </linearGradient>
+
+          <!-- 粉色蝴蝶結漸層 -->
+          <linearGradient id="ribbon-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FFB6CB" />
+            <stop offset="55%" stop-color="#F68EAA" />
+            <stop offset="100%" stop-color="#DF6D8E" />
+          </linearGradient>
+
+          <!-- 膚色漸層 -->
+          <linearGradient id="skin-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#FFF5EC" />
+            <stop offset="75%" stop-color="#FFEAD9" />
+            <stop offset="100%" stop-color="#F8D8C2" />
+          </linearGradient>
+
+          <!-- 藍瞳虹膜漸層 -->
+          <linearGradient id="iris-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#172F54" />
+            <stop offset="45%" stop-color="#2E6DA8" />
+            <stop offset="80%" stop-color="#6CC1F2" />
+            <stop offset="100%" stop-color="#B5E8FF" />
+          </linearGradient>
+
+          <!-- 腮紅柔光 -->
+          <radialGradient id="blush-grad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#FF8DA1" stop-opacity="0.65" />
+            <stop offset="100%" stop-color="#FF8DA1" stop-opacity="0" />
+          </radialGradient>
+
+          <!-- 水手服領子漸層 -->
+          <linearGradient id="sailor-navy" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#2B4478" />
+            <stop offset="100%" stop-color="#1B2E57" />
+          </linearGradient>
+
+          <!-- 左眼白遮罩（限制瞳孔移動範圍） -->
+          <clipPath id="clip-eye-left">
+            <ellipse cx="148" cy="222" rx="26" ry="28" />
+          </clipPath>
+
+          <!-- 右眼白遮罩（限制瞳孔移動範圍） -->
+          <clipPath id="clip-eye-right">
+            <ellipse cx="236" cy="222" rx="26" ry="28" />
+          </clipPath>
+        </defs>
+
+        <!-- ================================ -->
+        <!-- 圖層 1：後髮與右側高馬尾（視差微動） -->
+        <!-- ================================ -->
+        <g id="layer-back-hair">
+          <!-- 高馬尾主體（右側飄逸） -->
+          <path d="M 225 78
+                   C 265 40, 325 65, 336 132
+                   C 344 184, 362 246, 354 294
+                   C 348 320, 332 336, 316 344
+                   C 326 320, 324 294, 314 276
+                   C 316 306, 298 338, 272 348
+                   C 286 322, 286 296, 278 272
+                   C 270 302, 250 326, 228 332
+                   C 245 304, 248 265, 244 220
+                   C 242 170, 232 120, 225 78 Z"
+                fill="url(#hair-back-grad)" stroke="#2D2533" stroke-width="4" stroke-linejoin="round" />
+
+          <!-- 馬尾髮束線條與高光 -->
+          <path d="M 258 84 C 292 84, 312 130, 318 192 C 322 232, 332 268, 326 302"
+                fill="none" stroke="#E2F5FF" stroke-width="5" stroke-linecap="round" opacity="0.65" />
+          <path d="M 284 114 C 304 152, 306 210, 292 274"
+                fill="none" stroke="#3F86BC" stroke-width="3" stroke-linecap="round" opacity="0.6" />
+
+          <!-- 後腦勺與耳後底髮 -->
+          <path d="M 102 224 C 96 270, 128 308, 192 310 C 254 308, 282 272, 280 220 Z"
+                fill="#5DAEE0" stroke="#2D2533" stroke-width="3.5" />
+
+          <!-- 頸後可愛小翹毛 -->
+          <path d="M 218 310 C 232 316, 238 328, 230 338 C 228 328, 222 322, 212 318 Z"
+                fill="#73C4EF" stroke="#2D2533" stroke-width="3" stroke-linejoin="round" />
+        </g>
+
+        <!-- ================================ -->
+        <!-- 圖層 2：Q 版水手服身體與衣領 -->
+        <!-- ================================ -->
+        <g id="layer-body">
+          <!-- 脖子 -->
+          <path d="M 174 302 L 174 334 C 174 344, 210 344, 210 334 L 210 302 Z"
+                fill="url(#skin-grad)" stroke="#2D2533" stroke-width="3.8" />
+          <!-- 下巴投影 -->
+          <path d="M 176 306 C 186 318, 200 318, 208 306 L 208 316 C 198 324, 184 324, 176 316 Z"
+                fill="#D9A894" opacity="0.55" />
+
+          <!-- 白色水手服上衣主體（Q版圓肩） -->
+          <path d="M 116 398
+                   C 118 352, 140 332, 172 328
+                   L 212 328
+                   C 244 332, 266 352, 268 398
+                   C 240 408, 144 408, 116 398 Z"
+                fill="#FFFFFF" stroke="#2D2533" stroke-width="4" stroke-linejoin="round" />
+
+          <!-- 深藍水手服大翻領 -->
+          <path d="M 150 326
+                   L 124 358
+                   L 164 388
+                   L 192 364
+                   L 220 388
+                   L 260 358
+                   L 234 326
+                   C 218 338, 198 346, 192 356
+                   C 186 346, 166 338, 150 326 Z"
+                fill="url(#sailor-navy)" stroke="#2D2533" stroke-width="3.8" stroke-linejoin="round" />
+
+          <!-- 水手領雙白條紋 -->
+          <path d="M 134 356 L 164 380 L 188 359" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 250 356 L 220 380 L 196 359" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+
+          <!-- 胸前粉色領結（呼應頭頂蝴蝶結） -->
+          <g transform="translate(192, 366)">
+            <!-- 飄帶 -->
+            <path d="M -5 4 L -17 30 L -4 26 L 0 8 Z" fill="#F285A4" stroke="#2D2533" stroke-width="3" stroke-linejoin="round" />
+            <path d="M 5 4 L 17 30 L 4 26 L 0 8 Z" fill="#F285A4" stroke="#2D2533" stroke-width="3" stroke-linejoin="round" />
+            <!-- 左右蝴蝶結耳 -->
+            <path d="M -3 0 C -18 -13, -30 -4, -24 8 C -19 16, -8 10, -3 4 Z" fill="url(#ribbon-grad)" stroke="#2D2533" stroke-width="3" stroke-linejoin="round" />
+            <path d="M 3 0 C 18 -13, 30 -4, 24 8 C 19 16, 8 10, 3 4 Z" fill="url(#ribbon-grad)" stroke="#2D2533" stroke-width="3" stroke-linejoin="round" />
+            <!-- 中心結 -->
+            <rect x="-7" y="-5" width="14" height="12" rx="5" fill="#FFB2C8" stroke="#2D2533" stroke-width="3" />
+          </g>
+        </g>
+
+        <!-- ================================ -->
+        <!-- 圖層 3：臉部、五官與可移動眼球 -->
+        <!-- ================================ -->
+        <g id="layer-head">
+          <!-- 左耳 -->
+          <path d="M 106 218 C 92 218, 92 252, 110 256 Z" fill="url(#skin-grad)" stroke="#2D2533" stroke-width="3.8" stroke-linejoin="round" />
+          <path d="M 103 228 C 99 234, 100 242, 106 246" fill="none" stroke="#C99482" stroke-width="2.4" stroke-linecap="round" />
+
+          <!-- 右耳 -->
+          <path d="M 278 218 C 294 218, 294 256, 274 260 Z" fill="url(#skin-grad)" stroke="#2D2533" stroke-width="3.8" stroke-linejoin="round" />
+          <path d="M 281 228 C 286 235, 285 245, 278 249" fill="none" stroke="#C99482" stroke-width="2.4" stroke-linecap="round" />
+
+          <!-- Q 版圓潤包子臉輪廓 -->
+          <path d="M 108 182
+                   C 104 236, 114 278, 146 298
+                   C 166 310, 182 314, 192 314
+                   C 202 314, 218 310, 238 298
+                   C 270 278, 280 236, 276 182
+                   C 272 126, 240 100, 192 100
+                   C 144 100, 112 126, 108 182 Z"
+                fill="url(#skin-grad)" stroke="#2D2533" stroke-width="4" stroke-linejoin="round" />
+
+          <!-- 粉嫩腮紅柔光 -->
+          <ellipse cx="134" cy="260" rx="22" ry="12" fill="url(#blush-grad)" />
+          <ellipse cx="250" cy="260" rx="22" ry="12" fill="url(#blush-grad)" />
+
+          <!-- 動漫斜線腮紅 -->
+          <g stroke="#F27D93" stroke-width="2.2" stroke-linecap="round" opacity="0.75">
+            <line x1="122" y1="264" x2="127" y2="256" />
+            <line x1="130" y1="264" x2="135" y2="256" />
+            <line x1="138" y1="264" x2="143" y2="256" />
+            <line x1="241" y1="264" x2="246" y2="256" />
+            <line x1="249" y1="264" x2="254" y2="256" />
+            <line x1="257" y1="264" x2="262" y2="256" />
+          </g>
+
+          <!-- 小巧鼻子點 -->
+          <path d="M 190 247 Q 192 250 194 247" fill="none" stroke="#C99482" stroke-width="2.2" stroke-linecap="round" />
+
+          <!-- 開心張嘴燦笑 -->
+          <g>
+            <!-- 口腔底色 -->
+            <path d="M 168 266 Q 192 262 216 266 C 216 286, 206 296, 192 296 C 178 296, 168 286, 168 266 Z"
+                  fill="#9E3B4E" stroke="#2D2533" stroke-width="3.2" stroke-linejoin="round" />
+            <!-- 上排可愛小白牙 -->
+            <path d="M 171 267 Q 192 264 213 267 L 211 273 Q 192 271 173 273 Z"
+                  fill="#FFFFFF" />
+            <!-- 粉紅小舌頭 -->
+            <path d="M 176 284 Q 192 275 208 284 C 204 293, 198 295, 192 295 C 186 295, 180 293, 176 284 Z"
+                  fill="#F48A9A" />
+          </g>
+
+          <!-- ===== 左眼 ===== -->
+          <g id="eye-left-group">
+            <!-- 眼白 -->
+            <ellipse cx="148" cy="222" rx="26" ry="28" fill="#FFFFFF" />
+            <!-- 眼白上方陰影 -->
+            <ellipse cx="148" cy="202" rx="26" ry="12" fill="#DCE6F5" clip-path="url(#clip-eye-left)" />
+
+            <!-- 可移動左瞳孔（受左眼遮罩限制） -->
+            <g clip-path="url(#clip-eye-left)">
+              <g id="pupil-left">
+                <!-- 外框與藍瞳虹膜 -->
+                <ellipse cx="148" cy="224" rx="18" ry="21" fill="url(#iris-grad)" stroke="#162A47" stroke-width="2.5" />
+                <!-- 中央深色瞳仁 -->
+                <ellipse cx="148" cy="224" rx="8.5" ry="10.5" fill="#132238" />
+                <!-- 下方透亮水藍反光 -->
+                <path d="M 137 236 Q 148 244 159 236" fill="none" stroke="#C4EEFF" stroke-width="4" stroke-linecap="round" opacity="0.85" />
+                <!-- 大高光點與小星光 -->
+                <ellipse cx="141" cy="214" rx="6.5" ry="7.5" fill="#FFFFFF" />
+                <circle cx="157" cy="233" r="3" fill="#FFFFFF" />
+              </g>
+            </g>
+
+            <!-- 眨眼眼皮遮罩（左） -->
+            <g id="blink-left" class="eyelid-cover">
+              <rect x="118" y="190" width="60" height="64" rx="24" fill="#FFEAD9" />
+              <path d="M 122 242 Q 148 254 174 242" fill="none" stroke="#2D2533" stroke-width="4.5" stroke-linecap="round" />
+            </g>
+
+            <!-- 上眼線與三根外翹睫毛（左） -->
+            <path d="M 120 218 C 124 192, 168 190, 175 216" fill="none" stroke="#2D2533" stroke-width="5.5" stroke-linecap="round" />
+            <path d="M 122 212 L 112 204 M 126 204 L 118 195 M 133 198 L 128 189" stroke="#2D2533" stroke-width="3.2" stroke-linecap="round" />
+            <!-- 下眼線 -->
+            <path d="M 129 245 Q 148 253 167 245" fill="none" stroke="#2D2533" stroke-width="2.4" stroke-linecap="round" />
+          </g>
+
+          <!-- ===== 右眼 ===== -->
+          <g id="eye-right-group">
+            <!-- 眼白 -->
+            <ellipse cx="236" cy="222" rx="26" ry="28" fill="#FFFFFF" />
+            <!-- 眼白上方陰影 -->
+            <ellipse cx="236" cy="202" rx="26" ry="12" fill="#DCE6F5" clip-path="url(#clip-eye-right)" />
+
+            <!-- 可移動右瞳孔（受右眼遮罩限制） -->
+            <g clip-path="url(#clip-eye-right)">
+              <g id="pupil-right">
+                <!-- 外框與藍瞳虹膜 -->
+                <ellipse cx="236" cy="224" rx="18" ry="21" fill="url(#iris-grad)" stroke="#162A47" stroke-width="2.5" />
+                <!-- 中央深色瞳仁 -->
+                <ellipse cx="236" cy="224" rx="8.5" ry="10.5" fill="#132238" />
+                <!-- 下方透亮水藍反光 -->
+                <path d="M 225 236 Q 236 244 247 236" fill="none" stroke="#C4EEFF" stroke-width="4" stroke-linecap="round" opacity="0.85" />
+                <!-- 大高光點與小星光 -->
+                <ellipse cx="229" cy="214" rx="6.5" ry="7.5" fill="#FFFFFF" />
+                <circle cx="245" cy="233" r="3" fill="#FFFFFF" />
+              </g>
+            </g>
+
+            <!-- 眨眼眼皮遮罩（右） -->
+            <g id="blink-right" class="eyelid-cover">
+              <rect x="206" y="190" width="60" height="64" rx="24" fill="#FFEAD9" />
+              <path d="M 210 242 Q 236 254 262 242" fill="none" stroke="#2D2533" stroke-width="4.5" stroke-linecap="round" />
+            </g>
+
+            <!-- 上眼線與三根外翹睫毛（右） -->
+            <path d="M 209 216 C 216 190, 260 192, 264 218" fill="none" stroke="#2D2533" stroke-width="5.5" stroke-linecap="round" />
+            <path d="M 262 212 L 272 204 M 258 204 L 266 195 M 251 198 L 256 189" stroke="#2D2533" stroke-width="3.2" stroke-linecap="round" />
+            <!-- 下眼線 -->
+            <path d="M 217 245 Q 236 253 255 245" fill="none" stroke="#2D2533" stroke-width="2.4" stroke-linecap="round" />
+          </g>
+
+          <!-- 細緻水藍色眉毛 -->
+          <path d="M 126 184 Q 148 174 168 182" fill="none" stroke="#2C5278" stroke-width="3.2" stroke-linecap="round" />
+          <path d="M 216 182 Q 236 174 258 184" fill="none" stroke="#2C5278" stroke-width="3.2" stroke-linecap="round" />
+        </g>
+
+        <!-- ================================ -->
+        <!-- 圖層 4：前瀏海、鬢角與粉色大蝴蝶結 -->
+        <!-- ================================ -->
+        <g id="layer-front-hair">
+          <!-- 頭頂粉色大蝴蝶結（位於馬尾根部） -->
+          <g>
+            <!-- 左側飄帶 -->
+            <path d="M 192 98 L 154 96 L 164 114 L 194 110 Z"
+                  fill="#EB7E9D" stroke="#2D2533" stroke-width="3.5" stroke-linejoin="round" />
+            <!-- 右側大飄帶 -->
+            <path d="M 268 118 L 314 152 L 292 174 L 260 132 Z"
+                  fill="#EB7E9D" stroke="#2D2533" stroke-width="3.5" stroke-linejoin="round" />
+            <!-- 左蝴蝶結耳 -->
+            <path d="M 226 92 C 208 66, 178 62, 174 86 C 172 104, 200 108, 224 102 Z"
+                  fill="url(#ribbon-grad)" stroke="#2D2533" stroke-width="3.8" stroke-linejoin="round" />
+            <!-- 右蝴蝶結耳 -->
+            <path d="M 244 96 C 268 78, 298 86, 292 114 C 288 130, 260 124, 240 108 Z"
+                  fill="url(#ribbon-grad)" stroke="#2D2533" stroke-width="3.8" stroke-linejoin="round" />
+            <!-- 蝴蝶結摺痕 -->
+            <path d="M 212 92 Q 194 86 186 90" fill="none" stroke="#C9597A" stroke-width="2.6" stroke-linecap="round" />
+            <path d="M 250 102 Q 268 102 278 110" fill="none" stroke="#C9597A" stroke-width="2.6" stroke-linecap="round" />
+            <!-- 中心結 -->
+            <ellipse cx="234" cy="98" rx="11" ry="9" transform="rotate(18 234 98)"
+                     fill="#FFB6CB" stroke="#2D2533" stroke-width="3.6" />
+          </g>
+
+          <!-- 水藍色主體頭髮、左上翹毛與層次瀏海 -->
+          <path d="M 102 214
+                   C 78 190, 74 148, 102 126
+                   C 90 122, 82 114, 80 104
+                   C 98 112, 114 112, 128 104
+                   C 156 86, 212 82, 248 104
+                   C 280 124, 294 166, 286 218
+                   C 278 214, 272 206, 264 196
+                   C 264 222, 266 254, 256 286
+                   C 252 260, 254 226, 250 198
+                   C 240 206, 224 200, 212 184
+                   C 210 198, 200 208, 194 214
+                   C 192 198, 188 182, 184 168
+                   C 178 188, 170 202, 160 212
+                   C 158 196, 158 178, 152 162
+                   C 140 184, 126 198, 116 206
+                   C 112 228, 106 258, 118 292
+                   C 98 274, 96 244, 102 214 Z"
+                fill="url(#hair-grad)" stroke="#2D2533" stroke-width="4" stroke-linejoin="round" />
+
+          <!-- 鋸齒狀動漫白色髮絲高光 -->
+          <path d="M 104 156 L 118 140 L 122 156 L 140 134 L 146 154 L 166 138 L 174 154 L 194 138 L 204 158 L 222 142 L 232 162 L 250 150 L 258 168"
+                fill="none" stroke="#E8F8FF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" />
+
+          <!-- 瀏海陰影線條增加立體感 -->
+          <path d="M 152 150 C 148 168, 140 186, 132 198" fill="none" stroke="#4D9FD4" stroke-width="2.5" stroke-linecap="round" opacity="0.7" />
+          <path d="M 218 144 C 228 162, 236 178, 242 192" fill="none" stroke="#4D9FD4" stroke-width="2.5" stroke-linecap="round" opacity="0.7" />
+        </g>
+      </svg>
+    </div>
+
+    <!-- 底部操作提示文字 -->
+    <p id="sim-hint" class="mt-2 text-xs sm:text-sm text-slate-400 text-center transition-opacity duration-300">
+      用手指或滑鼠在畫面上滑動，蕾蕾的眼睛就會跟著你動喔！
+    </p>
+  </main>
+
+  <!-- 底部控制列 -->
+  <footer class="relative z-20 w-full px-4 pb-5 pt-2 shrink-0">
+    <div class="max-w-md mx-auto flex items-center gap-3">
+      <!-- 開啟 / 停止前鏡頭主按鈕 -->
+      <button id="btn-camera" type="button" class="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-semibold py-3.5 px-5 rounded-2xl shadow-lg shadow-sky-500/25 transition active:scale-[0.98] disabled:opacity-60">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span id="btn-camera-label">開啟前鏡頭追蹤</span>
+      </button>
+
+      <!-- 設定抽屜開關按鈕 -->
+      <button id="btn-settings" type="button" class="bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 p-3.5 rounded-2xl shadow-lg transition active:scale-95" aria-label="追蹤設定">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+      </button>
+    </div>
+  </footer>
+
+  <!-- 追蹤微調設定面板 -->
+  <div id="settings-drawer" class="hidden fixed inset-x-4 bottom-24 z-40 max-w-md mx-auto bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-3xl p-5 shadow-2xl space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="text-sm font-bold text-white tracking-wide">追蹤與互動微調</h2>
+      <button id="btn-close-settings" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg" aria-label="關閉設定">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- 鏡像反轉 -->
+    <label class="flex items-center justify-between text-sm text-slate-200 cursor-pointer">
+      <span>前鏡頭左右鏡像校正</span>
+      <input id="opt-mirror" type="checkbox" checked class="w-5 h-5 accent-sky-400 rounded" />
+    </label>
+
+    <!-- 頭髮與頭部立體視差 -->
+    <label class="flex items-center justify-between text-sm text-slate-200 cursor-pointer">
+      <span>頭部與馬尾立體視差</span>
+      <input id="opt-parallax" type="checkbox" checked class="w-5 h-5 accent-sky-400 rounded" />
+    </label>
+
+    <!-- 靈敏度滑桿 -->
+    <div class="space-y-1.5">
+      <div class="flex justify-between text-xs text-slate-300">
+        <span>前鏡頭靈敏度</span>
+        <span id="val-sensitivity" class="font-mono text-sky-400">1.8x</span>
+      </div>
+      <input id="opt-sensitivity" type="range" min="0.8" max="3.5" step="0.1" value="1.8" class="w-full" />
+    </div>
+
+    <!-- 平滑度滑桿 -->
+    <div class="space-y-1.5">
+      <div class="flex justify-between text-xs text-slate-300">
+        <span>眼球跟隨平滑度</span>
+        <span id="val-smooth" class="font-mono text-sky-400">0.18</span>
+      </div>
+      <input id="opt-smooth" type="range" min="0.06" max="0.45" step="0.02" value="0.18" class="w-full" />
+    </div>
+  </div>
+
+  <!-- 主邏輯腳本 (先啟動觸控與動畫，按需才動態載入 MediaPipe) -->
+  <script>
+    // ==========================================
+    // 1. DOM 元素參照（含防空值保護）
+    // ==========================================
+    const statusDot = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+    const noticeBanner = document.getElementById('notice-banner');
+    const noticeText = document.getElementById('notice-text');
+    const btnCloseNotice = document.getElementById('btn-close-notice');
+
+    const btnCamera = document.getElementById('btn-camera');
+    const btnCameraLabel = document.getElementById('btn-camera-label');
+    const btnTogglePip = document.getElementById('btn-toggle-pip');
+    const pipBtnLabel = document.getElementById('pip-btn-label');
+    const pipContainer = document.getElementById('pip-container');
+    const videoEl = document.getElementById('webcam-video');
+    const pipCanvas = document.getElementById('pip-overlay');
+    const pipCtx = pipCanvas ? pipCanvas.getContext('2d') : null;
+
+    const btnSettings = document.getElementById('btn-settings');
+    const btnCloseSettings = document.getElementById('btn-close-settings');
+    const settingsDrawer = document.getElementById('settings-drawer');
+    const simHint = document.getElementById('sim-hint');
+    const stageEl = document.getElementById('stage') || document.body;
+    const characterSvg = document.getElementById('character-svg');
+
+    // 設定控制項
+    const optMirror = document.getElementById('opt-mirror');
+    const optParallax = document.getElementById('opt-parallax');
+    const optSensitivity = document.getElementById('opt-sensitivity');
+    const optSmooth = document.getElementById('opt-smooth');
+    const valSensitivity = document.getElementById('val-sensitivity');
+    const valSmooth = document.getElementById('val-smooth');
+
+    // SVG 角色圖層
+    const pupilLeft = document.getElementById('pupil-left');
+    const pupilRight = document.getElementById('pupil-right');
+    const layerHead = document.getElementById('layer-head');
+    const layerFrontHair = document.getElementById('layer-front-hair');
+    const layerBackHair = document.getElementById('layer-back-hair');
+    const blinkLeft = document.getElementById('blink-left');
+    const blinkRight = document.getElementById('blink-right');
+
+    // ==========================================
+    // 2. 狀態管理與參數設定
+    // ==========================================
+    const state = {
+      isCameraActive: false,
+      isModelLoading: false,
+      faceDetected: false,
+      showPip: false,
+      // 目標座標 (-1 ~ 1) 與平滑後座標
+      targetX: 0,
+      targetY: 0,
+      currentX: 0,
+      currentY: 0,
+      // 使用者設定
+      mirrorX: true,
+      enableParallax: true,
+      sensitivity: 1.8,
+      smoothness: 0.18,
+      // 眼球最大偏移量（貼合蕾蕾大眼範圍）
+      maxEyeX: 10.5,
+      maxEyeY: 8.5,
+      // 偵測到的鼻尖點 (供 PiP 繪製)
+      rawLandmark: null,
+      idleTimer: null
+    };
+
+    let faceLandmarker = null;
+    let mediaStream = null;
+    let lastVideoTime = -1;
+
+    // ==========================================
+    // 3. 工具函式
+    // ==========================================
+    function setStatus(text, colorClass) {
+      if (statusText) statusText.textContent = text;
+      if (statusDot) statusDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${colorClass}`;
+    }
+
+    function showNotice(msg) {
+      if (noticeText) noticeText.textContent = msg;
+      if (noticeBanner) noticeBanner.classList.remove('hidden');
+    }
+
+    function hideNotice() {
+      if (noticeBanner) noticeBanner.classList.add('hidden');
+    }
+
+    function clamp(val, min, max) {
+      return Math.max(min, Math.min(max, val));
+    }
+
+    // ==========================================
+    // 4. 手指觸控與滑鼠即時追蹤
+    // ==========================================
+    function updateTargetFromPointer(clientX, clientY) {
+      if (state.isCameraActive && state.faceDetected) return;
+
+      const targetEl = characterSvg || stageEl;
+      const rect = targetEl.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+
+      const halfW = Math.max(rect.width * 0.42, 85);
+      const halfH = Math.max(rect.height * 0.42, 85);
+
+      state.targetX = clamp((clientX - centerX) / halfW, -1, 1);
+      state.targetY = clamp((clientY - centerY) / halfH, -1, 1);
+
+      if (simHint) simHint.style.opacity = '0.35';
+
+      // 停止滑動 2.2 秒後眼神自然回正
+      clearTimeout(state.idleTimer);
+      state.idleTimer = setTimeout(() => {
+        if (!state.isCameraActive) {
+          state.targetX = 0;
+          state.targetY = 0;
+          if (simHint) simHint.style.opacity = '1';
+        }
+      }, 2200);
+    }
+
+    // 手機觸控監聽
+    stageEl.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length > 0) {
+        updateTargetFromPointer(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+
+    stageEl.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches.length > 0) {
+        e.preventDefault();
+        updateTargetFromPointer(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: false });
+
+    // 滑鼠與觸控筆監聽
+    stageEl.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') {
+        updateTargetFromPointer(e.clientX, e.clientY);
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'touch') {
+        updateTargetFromPointer(e.clientX, e.clientY);
+      }
+    });
+
+    // ==========================================
+    // 5. 前鏡頭開啟與 MediaPipe 按需動態載入
+    // ==========================================
+    async function initFaceLandmarker() {
+      if (faceLandmarker) return faceLandmarker;
+
+      state.isModelLoading = true;
+      setStatus('正在載入 AI 人臉模型...', 'bg-sky-400 animate-pulse');
+
+      const visionModule = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
+      const { FaceLandmarker, FilesetResolver } = visionModule;
+
+      const filesetResolver = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+      );
+
+      faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+        baseOptions: {
+          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+          delegate: 'GPU'
+        },
+        runningMode: 'VIDEO',
+        numFaces: 1
+      });
+
+      state.isModelLoading = false;
+      return faceLandmarker;
+    }
+
+    async function startCamera() {
+      hideNotice();
+
+      if (window.location.protocol === 'blob:' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showNotice('目前預覽視窗或非 HTTPS 環境不支援開啟前鏡頭，您仍可直接用手滑動螢幕測試蕾蕾的眼球跟隨！若要在手機開啟前鏡頭，請將此 HTML 檔放上 GitHub Pages 等 HTTPS 空間開啟。');
+        return;
+      }
+
+      try {
+        if (btnCamera) btnCamera.disabled = true;
+        if (btnCameraLabel) btnCameraLabel.textContent = '正在請求鏡頭權限...';
+
+        // 第一時間呼叫 getUserMedia，確保 Safari / iOS 使用者手勢有效
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'user',
+            width: { ideal: 480 },
+            height: { ideal: 640 }
+          },
+          audio: false
+        });
+
+        if (videoEl) {
+          videoEl.srcObject = mediaStream;
+          await videoEl.play();
+        }
+
+        state.isCameraActive = true;
+        if (btnCameraLabel) btnCameraLabel.textContent = '停止前鏡頭追蹤';
+        if (btnCamera) {
+          btnCamera.classList.remove('from-sky-500', 'to-indigo-500', 'hover:from-sky-400', 'hover:to-indigo-400');
+          btnCamera.classList.add('from-rose-500', 'to-pink-600', 'hover:from-rose-400', 'hover:to-pink-500');
+        }
+        if (simHint) simHint.classList.add('hidden');
+
+        await initFaceLandmarker();
+        setStatus('前鏡頭追蹤中（請面向螢幕）', 'bg-emerald-400');
+      } catch (err) {
+        stopCamera();
+        const isPermissionErr = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+        if (isPermissionErr) {
+          showNotice('未取得前鏡頭權限（或在預覽框中被瀏覽器封鎖）。您可以先用手滑動畫面體驗，或上傳至 HTTPS 網站後用手機開啟。');
+        } else {
+          showNotice(`無法啟動前鏡頭：${err && err.message ? err.message : '請確認裝置具備前鏡頭並使用 HTTPS 連線。'}`);
+        }
+      } finally {
+        if (btnCamera) btnCamera.disabled = false;
+      }
+    }
+
+    function stopCamera() {
+      state.isCameraActive = false;
+      state.faceDetected = false;
+      state.rawLandmark = null;
+
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        mediaStream = null;
+      }
+      if (videoEl) {
+        videoEl.srcObject = null;
+      }
+
+      if (btnCameraLabel) btnCameraLabel.textContent = '開啟前鏡頭追蹤';
+      if (btnCamera) {
+        btnCamera.classList.remove('from-rose-500', 'to-pink-600', 'hover:from-rose-400', 'hover:to-pink-500');
+        btnCamera.classList.add('from-sky-500', 'to-indigo-500', 'hover:from-sky-400', 'hover:to-indigo-400');
+      }
+
+      setStatus('待機模擬中（滑動螢幕測試）', 'bg-amber-400 animate-pulse');
+      if (simHint) {
+        simHint.classList.remove('hidden');
+        simHint.style.opacity = '1';
+      }
+
+      if (pipCtx && pipCanvas) {
+        pipCtx.clearRect(0, 0, pipCanvas.width, pipCanvas.height);
+      }
+    }
+
+    // ==========================================
+    // 6. 即時人臉偵測與角色渲染主迴圈
+    // ==========================================
+    function detectFaceFrame() {
+      if (!state.isCameraActive || !faceLandmarker || !videoEl || videoEl.readyState < 2) return;
+
+      const nowInMs = performance.now();
+      if (videoEl.currentTime !== lastVideoTime) {
+        lastVideoTime = videoEl.currentTime;
+        const result = faceLandmarker.detectForVideo(videoEl, nowInMs);
+
+        if (result.faceLandmarks && result.faceLandmarks.length > 0) {
+          const nose = result.faceLandmarks[0][1];
+          state.faceDetected = true;
+          state.rawLandmark = nose;
+
+          let dx = (nose.x - 0.5) * 2 * state.sensitivity;
+          let dy = (nose.y - 0.5) * 2 * state.sensitivity;
+          if (state.mirrorX) dx = -dx;
+
+          state.targetX = clamp(dx, -1, 1);
+          state.targetY = clamp(dy, -1, 1);
+          setStatus('追蹤成功：蕾蕾正在看著你', 'bg-emerald-400');
+        } else {
+          state.faceDetected = false;
+          state.rawLandmark = null;
+          state.targetX = 0;
+          state.targetY = 0;
+          setStatus('偵測中：請將臉部移入鏡頭內', 'bg-amber-400 animate-pulse');
+        }
+
+        drawPipOverlay();
+      }
+    }
+
+    function drawPipOverlay() {
+      if (!state.showPip || !pipCtx || !pipCanvas) return;
+      const w = (pipContainer && pipContainer.clientWidth) || 120;
+      const h = (pipContainer && pipContainer.clientHeight) || 150;
+      if (pipCanvas.width !== w || pipCanvas.height !== h) {
+        pipCanvas.width = w;
+        pipCanvas.height = h;
+      }
+
+      pipCtx.clearRect(0, 0, w, h);
+      if (state.rawLandmark) {
+        const px = (1 - state.rawLandmark.x) * w;
+        const py = state.rawLandmark.y * h;
+
+        pipCtx.beginPath();
+        pipCtx.arc(px, py, 6, 0, Math.PI * 2);
+        pipCtx.fillStyle = 'rgba(56, 189, 248, 0.85)';
+        pipCtx.fill();
+        pipCtx.lineWidth = 2;
+        pipCtx.strokeStyle = '#ffffff';
+        pipCtx.stroke();
+      }
+    }
+
+    function renderCharacter() {
+      // 平滑緩衝插值 (Lerp)
+      state.currentX += (state.targetX - state.currentX) * state.smoothness;
+      state.currentY += (state.targetY - state.currentY) * state.smoothness;
+
+      // 眼球瞳孔偏移（SVG 原生 translate 確保 iOS / Android 穩定）
+      const eyeX = (state.currentX * state.maxEyeX).toFixed(2);
+      const eyeY = (state.currentY * state.maxEyeY).toFixed(2);
+      const eyeTransform = `translate(${eyeX}, ${eyeY})`;
+      if (pupilLeft) pupilLeft.setAttribute('transform', eyeTransform);
+      if (pupilRight) pupilRight.setAttribute('transform', eyeTransform);
+
+      // 頭部與前後髮立體視差
+      if (state.enableParallax) {
+        const headX = (state.currentX * 4.2).toFixed(2);
+        const headY = (state.currentY * 3.0).toFixed(2);
+        const frontHairX = (state.currentX * 6.0).toFixed(2);
+        const frontHairY = (state.currentY * 4.0).toFixed(2);
+        const backHairX = (-state.currentX * 3.2).toFixed(2);
+        const backHairY = (-state.currentY * 2.0).toFixed(2);
+
+        if (layerHead) layerHead.setAttribute('transform', `translate(${headX}, ${headY})`);
+        if (layerFrontHair) layerFrontHair.setAttribute('transform', `translate(${frontHairX}, ${frontHairY})`);
+        if (layerBackHair) layerBackHair.setAttribute('transform', `translate(${backHairX}, ${backHairY})`);
+      } else {
+        if (layerHead) layerHead.setAttribute('transform', 'translate(0, 0)');
+        if (layerFrontHair) layerFrontHair.setAttribute('transform', 'translate(0, 0)');
+        if (layerBackHair) layerBackHair.setAttribute('transform', 'translate(0, 0)');
+      }
+    }
+
+    function animateLoop() {
+      detectFaceFrame();
+      renderCharacter();
+      requestAnimationFrame(animateLoop);
+    }
+
+    // ==========================================
+    // 7. 自然隨機眨眼
+    // ==========================================
+    function scheduleBlink() {
+      const nextDelay = 2400 + Math.random() * 3400;
+      setTimeout(() => {
+        if (blinkLeft) blinkLeft.style.transform = 'scaleY(1)';
+        if (blinkRight) blinkRight.style.transform = 'scaleY(1)';
+
+        setTimeout(() => {
+          if (blinkLeft) blinkLeft.style.transform = 'scaleY(0)';
+          if (blinkRight) blinkRight.style.transform = 'scaleY(0)';
+          scheduleBlink();
+        }, 120);
+      }, nextDelay);
+    }
+
+    // ==========================================
+    // 8. UI 按鈕與設定控制綁定
+    // ==========================================
+    if (btnCamera) {
+      btnCamera.addEventListener('click', () => {
+        if (state.isCameraActive) {
+          stopCamera();
+        } else {
+          startCamera();
+        }
+      });
+    }
+
+    if (btnTogglePip) {
+      btnTogglePip.addEventListener('click', () => {
+        state.showPip = !state.showPip;
+        if (pipContainer) pipContainer.classList.toggle('hidden', !state.showPip);
+        if (pipBtnLabel) pipBtnLabel.textContent = state.showPip ? '隱藏預覽' : '顯示預覽';
+      });
+    }
+
+    if (btnSettings) {
+      btnSettings.addEventListener('click', () => {
+        if (settingsDrawer) settingsDrawer.classList.toggle('hidden');
+      });
+    }
+
+    if (btnCloseSettings) {
+      btnCloseSettings.addEventListener('click', () => {
+        if (settingsDrawer) settingsDrawer.classList.add('hidden');
+      });
+    }
+
+    if (btnCloseNotice) {
+      btnCloseNotice.addEventListener('click', hideNotice);
+    }
+
+    if (optMirror) {
+      optMirror.addEventListener('change', (e) => {
+        state.mirrorX = e.target.checked;
+      });
+    }
+
+    if (optParallax) {
+      optParallax.addEventListener('change', (e) => {
+        state.enableParallax = e.target.checked;
+      });
+    }
+
+    if (optSensitivity) {
+      optSensitivity.addEventListener('input', (e) => {
+        state.sensitivity = parseFloat(e.target.value);
+        if (valSensitivity) valSensitivity.textContent = `${state.sensitivity.toFixed(1)}x`;
+      });
+    }
+
+    if (optSmooth) {
+      optSmooth.addEventListener('input', (e) => {
+        state.smoothness = parseFloat(e.target.value);
+        if (valSmooth) valSmooth.textContent = state.smoothness.toFixed(2);
+      });
+    }
+
+    // 立即啟動動畫迴圈與自然眨眼
+    animateLoop();
+    scheduleBlink();
+  </script>
+</body>
+</html>
