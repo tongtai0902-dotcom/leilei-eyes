@@ -87,10 +87,9 @@
       </svg>
     </button>
   </div>
-
-  <!-- 右上角 PiP 前鏡頭預覽小視窗 -->
-  <div id="pip-container" class="hidden fixed top-16 right-4 z-30 w-28 h-36 sm:w-32 sm:h-40 rounded-2xl overflow-hidden border-2 border-sky-400/60 bg-slate-900 shadow-2xl">
-    <video id="webcam-video" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+  <!-- 右上角 PiP 前鏡頭預覽小視窗（改用透明隱藏，避免 iOS Safari 在 display:none 時停止解碼鏡頭畫面） -->
+  <div id="pip-container" class="opacity-0 pointer-events-none fixed top-16 right-4 z-30 w-28 h-36 sm:w-32 sm:h-40 rounded-2xl overflow-hidden border-2 border-sky-400/60 bg-slate-900 shadow-2xl transition-opacity duration-200">
+    <video id="webcam-video" autoplay playsinline webkit-playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
     <canvas id="pip-overlay" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
     <div class="absolute bottom-1 left-1/2 -translate-x-1/2 bg-black/60 text-[10px] text-sky-200 px-2 py-0.5 rounded-full whitespace-nowrap">
       前鏡頭偵測
@@ -99,8 +98,9 @@
 
   <!-- 主互動舞台：Q 版水手服蕾蕾 -->
   <main id="stage" class="relative z-10 flex-1 w-full flex flex-col items-center justify-center px-4 touch-none cursor-pointer">
-    <!-- 蕾蕾對話氣泡（說話時自動浮現） -->
+    <!-- 蕾蕾對話氣泡（說話時自動浮現，支援顯示雙向對話） -->
     <div id="speech-bubble" class="bubble-transition opacity-0 -translate-y-2 pointer-events-none mb-2 max-w-[320px] sm:max-w-[360px] bg-white/95 text-slate-800 px-4 py-2.5 rounded-2xl shadow-xl border-2 border-sky-300/80 text-sm font-medium text-center relative z-20">
+      <div id="user-speech-tag" class="hidden text-[11px] text-slate-400 mb-1 truncate"></div>
       <span id="speech-bubble-text">哈囉！我是蕾蕾～</span>
       <div class="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3.5 h-3.5 bg-white border-r-2 border-b-2 border-sky-300/80 rotate-45"></div>
     </div>
@@ -454,48 +454,52 @@
   </main>
 
   <!-- 底部控制列 -->
-  <footer class="relative z-20 w-full px-4 pb-5 pt-1 shrink-0">
-    <div class="max-w-md mx-auto space-y-2.5">
-      <!-- 語音互動快捷列 -->
-      <div class="flex items-center gap-2.5">
-        <!-- 對蕾蕾說話（語音辨識） -->
-        <button id="btn-mic" type="button" class="flex-1 flex items-center justify-center gap-2 bg-slate-900/90 hover:bg-slate-800 border border-pink-400/40 text-pink-200 font-medium py-3 px-4 rounded-2xl shadow-lg transition active:scale-[0.98]">
+  <footer class="relative z-20 w-full px-4 pb-4 pt-1 shrink-0">
+    <div class="max-w-md mx-auto space-y-2">
+      <!-- 雙向對話輸入列（支援打字與語音，一來一往聊天） -->
+      <form id="chat-form" class="flex items-center gap-2">
+        <button id="btn-mic" type="button" title="按一下對蕾蕾說話" class="flex items-center justify-center gap-1.5 bg-slate-900/90 hover:bg-slate-800 border border-pink-400/50 text-pink-200 font-medium py-2.5 px-3.5 rounded-2xl shadow-lg transition active:scale-95 shrink-0">
           <svg id="mic-icon" class="w-5 h-5 text-pink-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
           </svg>
-          <span id="btn-mic-label" class="text-sm">對蕾蕾說話</span>
+          <span id="btn-mic-label" class="text-xs sm:text-sm whitespace-nowrap">說話</span>
         </button>
 
-        <!-- 聽蕾蕾隨機打招呼 -->
-        <button id="btn-talk" type="button" class="flex items-center justify-center gap-1.5 bg-slate-900/90 hover:bg-slate-800 border border-sky-400/40 text-sky-200 font-medium py-3 px-4 rounded-2xl shadow-lg transition active:scale-[0.98] shrink-0">
-          <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-          </svg>
-          <span class="text-sm">打招呼</span>
-        </button>
-      </div>
+        <input id="chat-input" type="text" autocomplete="off" placeholder="輸入訊息和蕾蕾聊天..." class="flex-1 min-w-0 bg-slate-900/90 border border-slate-700/80 focus:border-sky-400 text-slate-100 placeholder-slate-400 text-sm px-3.5 py-2.5 rounded-2xl outline-none shadow-inner" />
 
-      <!-- 鏡頭與設定列 -->
-      <div class="flex items-center gap-2.5">
+        <button id="btn-send" type="submit" class="bg-sky-500 hover:bg-sky-400 text-white font-medium py-2.5 px-3.5 rounded-2xl shadow-lg transition active:scale-95 shrink-0 text-sm">
+          送出
+        </button>
+      </form>
+
+      <!-- 鏡頭、打招呼與設定列 -->
+      <div class="flex items-center gap-2">
         <!-- 開啟 / 停止前鏡頭主按鈕 -->
-        <button id="btn-camera" type="button" class="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-semibold py-3.5 px-4 rounded-2xl shadow-lg shadow-sky-500/25 transition active:scale-[0.98] disabled:opacity-60">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <button id="btn-camera" type="button" class="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-semibold py-3 px-3.5 rounded-2xl shadow-lg shadow-sky-500/25 transition active:scale-[0.98] disabled:opacity-60">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
-          <span id="btn-camera-label">開啟前鏡頭追蹤</span>
+          <span id="btn-camera-label" class="text-sm truncate">開啟前鏡頭追蹤</span>
+        </button>
+
+        <!-- 隨機打招呼 -->
+        <button id="btn-talk" type="button" title="讓蕾蕾隨機說話" class="bg-slate-900/90 hover:bg-slate-800 border border-sky-400/40 text-sky-300 p-3 rounded-2xl shadow-lg transition active:scale-95 shrink-0" aria-label="打招呼">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+          </svg>
         </button>
 
         <!-- 一鍵校正視線中心按鈕 -->
-        <button id="btn-calibrate" type="button" title="校正目前姿勢為正中央" class="bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-sky-300 p-3.5 rounded-2xl shadow-lg transition active:scale-95" aria-label="校正視線中心">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <button id="btn-calibrate" type="button" title="校正目前姿勢為正中央" class="bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-sky-300 p-3 rounded-2xl shadow-lg transition active:scale-95 shrink-0" aria-label="校正視線中心">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v3m0 12v3m9-9h-3M6 12H3m14 0a5 5 0 11-10 0 5 5 0 0110 0z" />
           </svg>
         </button>
 
         <!-- 設定抽屜開關按鈕 -->
-        <button id="btn-settings" type="button" class="bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 p-3.5 rounded-2xl shadow-lg transition active:scale-95" aria-label="追蹤設定">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <button id="btn-settings" type="button" class="bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 p-3 rounded-2xl shadow-lg transition active:scale-95 shrink-0" aria-label="追蹤設定">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
           </svg>
         </button>
@@ -504,9 +508,9 @@
   </footer>
 
   <!-- 追蹤微調設定面板 -->
-  <div id="settings-drawer" class="hidden fixed inset-x-4 bottom-36 z-40 max-w-md mx-auto bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-3xl p-5 shadow-2xl space-y-4">
+  <div id="settings-drawer" class="hidden fixed inset-x-4 bottom-32 z-40 max-w-md mx-auto max-h-[65dvh] overflow-y-auto bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-3xl p-5 shadow-2xl space-y-4">
     <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
-      <h2 class="text-sm font-semibold text-slate-100">追蹤與語音微調</h2>
+      <h2 class="text-sm font-semibold text-slate-100">追蹤與對話設定</h2>
       <button id="btn-close-settings" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg" aria-label="關閉設定">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -514,7 +518,7 @@
       </button>
     </div>
 
-    <div class="flex items-center justify-between gap-4 text-xs text-slate-300">
+    <div class="grid grid-cols-2 gap-2.5 text-xs text-slate-300">
       <label class="flex items-center gap-2 cursor-pointer">
         <input id="opt-mirror" type="checkbox" checked class="accent-sky-400 w-4 h-4 rounded" />
         <span>左右鏡像校正</span>
@@ -523,9 +527,25 @@
         <input id="opt-parallax" type="checkbox" checked class="accent-sky-400 w-4 h-4 rounded" />
         <span>頭部立體視差</span>
       </label>
+      <label class="flex items-center gap-2 cursor-pointer col-span-2">
+        <input id="opt-auto-listen" type="checkbox" class="accent-pink-400 w-4 h-4 rounded" />
+        <span>連續語音對話（蕾蕾講完自動聽下一句）</span>
+      </label>
     </div>
 
-    <div class="space-y-1.5">
+    <!-- AI 智慧對話（選配，填寫免費 Gemini API Key 即可解鎖自由對話） -->
+    <div class="space-y-1.5 pt-2 border-t border-slate-800">
+      <div class="flex items-center justify-between text-xs">
+        <span class="text-slate-200 font-medium">AI 智慧對話 (Gemini API Key)</span>
+        <span id="ai-mode-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">內建對話模式</span>
+      </div>
+      <input id="opt-api-key" type="password" placeholder="選填：貼上免費 Gemini API Key（僅存於本機）" class="w-full bg-slate-950/90 border border-slate-700 focus:border-sky-400 text-slate-100 text-xs px-3 py-2 rounded-xl outline-none" />
+      <p class="text-[11px] text-slate-400 leading-relaxed">
+        不填也能使用內建多輪對話；若填入自己的 Gemini API Key，蕾蕾就能記住上下文和你自由聊任何話題（金鑰只存在你手機裡）。
+      </p>
+    </div>
+
+    <div class="space-y-1.5 pt-2 border-t border-slate-800">
       <div class="flex justify-between text-xs text-slate-300">
         <span>前鏡頭靈敏度</span>
         <span id="val-sensitivity" class="font-mono text-sky-400">1.3x</span>
@@ -579,8 +599,11 @@
     const btnMicLabel = document.getElementById('btn-mic-label');
     const micIcon = document.getElementById('mic-icon');
     const btnTalk = document.getElementById('btn-talk');
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('chat-input');
     const speechBubble = document.getElementById('speech-bubble');
     const speechBubbleText = document.getElementById('speech-bubble-text');
+    const userSpeechTag = document.getElementById('user-speech-tag');
     const btnTogglePip = document.getElementById('btn-toggle-pip');
     const pipBtnLabel = document.getElementById('pip-btn-label');
     const pipContainer = document.getElementById('pip-container');
@@ -598,6 +621,9 @@
     // 設定控制項
     const optMirror = document.getElementById('opt-mirror');
     const optParallax = document.getElementById('opt-parallax');
+    const optAutoListen = document.getElementById('opt-auto-listen');
+    const optApiKey = document.getElementById('opt-api-key');
+    const aiModeBadge = document.getElementById('ai-mode-badge');
     const optSensitivity = document.getElementById('opt-sensitivity');
     const optSmooth = document.getElementById('opt-smooth');
     const optPitch = document.getElementById('opt-pitch');
@@ -705,6 +731,11 @@
       // 語音與動態嘴型狀態
       isSpeaking: false,
       isListening: false,
+      isThinking: false,
+      autoListen: false,
+      lastInputWasVoice: false,
+      userName: '',
+      apiKey: '',
       mouthOpen: 0,
       syllablePulse: 0,
       talkPhase: 0,
@@ -723,6 +754,30 @@
     let currentUtterance = null;
     let speechStartWatchdog = null;
     let isAudioUnlocked = false;
+    const chatHistory = [];
+
+    // 載入本機儲存的 Gemini API Key（若使用者有設定）
+    try {
+      const savedKey = localStorage.getItem('leilei_gemini_api_key') || '';
+      if (savedKey) {
+        state.apiKey = savedKey;
+        if (optApiKey) optApiKey.value = savedKey;
+      }
+    } catch (err) {
+      // 忽略私密瀏覽模式下的 localStorage 限制
+    }
+
+    function updateAiBadge() {
+      if (!aiModeBadge) return;
+      if (state.apiKey && state.apiKey.trim().length > 10) {
+        aiModeBadge.textContent = '已啟用 AI 自由對話';
+        aiModeBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
+      } else {
+        aiModeBadge.textContent = '內建對話模式';
+        aiModeBadge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
+      }
+    }
+    updateAiBadge();
 
     // ==========================================
     // 4. 工具函式
@@ -745,19 +800,19 @@
       if (!noticeBanner) return;
       noticeBanner.classList.add('hidden');
     }
-
-    function updateStatus(text, colorClass = 'bg-amber-400') {
-      if (statusText) statusText.textContent = text;
-      if (statusDot) {
-        statusDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${colorClass}`;
-      }
-    }
-
-    function showBubble(text) {
+    function showBubble(text, userText = '') {
       if (!speechBubble || !speechBubbleText) return;
       if (bubbleHideTimer) {
         clearTimeout(bubbleHideTimer);
         bubbleHideTimer = null;
+      }
+      if (userSpeechTag) {
+        if (userText) {
+          userSpeechTag.textContent = `你：${userText}`;
+          userSpeechTag.classList.remove('hidden');
+        } else {
+          userSpeechTag.classList.add('hidden');
+        }
       }
       speechBubbleText.textContent = text;
       speechBubble.classList.remove('opacity-0', '-translate-y-2');
@@ -786,61 +841,130 @@
       const text = (transcript || '').trim();
       if (!text) return '我剛剛沒聽清楚，可以再說一次嗎？';
 
-      if (/早安|早上好/.test(text)) return '早安呀！今天也要元氣滿滿喔！';
-      if (/午安|中午好/.test(text)) return '午安！記得吃午餐休息一下喔！';
-      if (/晚安|睡覺/.test(text)) return '晚安，祝你有個甜甜的好夢喔！';
-      if (/可愛|漂亮|好看|美/.test(text)) return '嘿嘿，謝謝誇獎！你這樣說我會害羞啦！';
-      if (/名字|是誰|叫什麼/.test(text)) return '我是穿著水手服的蕾蕾，很高興認識你！';
+      // 記住使用者的名字
+      const nameMatch = text.match(/(?:我叫|我是|叫我)([^\s，。！？!?,]{1,6})/);
+      if (nameMatch && !/誰|什麼|哪/.test(nameMatch[1])) {
+        state.userName = nameMatch[1];
+        return `原來你叫${state.userName}呀！我記住囉，以後就這樣叫你吧！`;
+      }
+      const callMe = state.userName ? `${state.userName}，` : '';
+
+      if (/早安|早上好/.test(text)) return `${callMe}早安呀！今天也要元氣滿滿喔！`;
+      if (/午安|中午好/.test(text)) return `${callMe}午安！記得吃午餐休息一下喔！`;
+      if (/晚安|睡覺|想睡/.test(text)) return `${callMe}晚安，早點休息，祝你有個甜甜的好夢喔！`;
+      if (/你好|哈囉|嗨|hi|hello/i.test(text)) return `${callMe}哈囉！很開心看到你，今天過得好嗎？`;
+      if (/可愛|漂亮|好看|美|讚/.test(text)) return '嘿嘿，謝謝誇獎！你這樣說我會害羞啦！';
+      if (/名字|是誰|叫什麼/.test(text)) return '我是穿著水手服的蕾蕾，很高興認識你！你叫什麼名字呀？';
       if (/幾點|時間/.test(text)) {
         const now = new Date();
         const h = now.getHours();
         const m = String(now.getMinutes()).padStart(2, '0');
         return `現在是 ${h} 點 ${m} 分喔！`;
       }
-      if (/累|辛苦|好煩|難過/.test(text)) return '拍拍你，你已經很努力了！深呼吸一下，蕾蕾陪著你喔！';
-      if (/笑話/.test(text)) return '有一天小魚問大魚，你最喜歡吃什麼？大魚說，我喜歡吃你這種會發問的魚！哈哈！';
-      if (/水手服|蝴蝶結|衣服|頭髮/.test(text)) return '這是我最喜歡的水藍色高馬尾和粉色大蝴蝶結喔！';
-      if (/謝謝|感謝/.test(text)) return '不客氣！能幫上忙我也很開心喔！';
-      if (/喜歡你|愛你/.test(text)) return '哇！我也最喜歡跟你一起聊天了！';
-      if (/再見|掰掰|拜拜/.test(text)) return '掰掰！記得有空要再回來找蕾蕾玩喔！';
-
-      return `你剛剛說了「${text}」對吧？蕾蕾都有認真在聽喔！`;
-    }
-
-    function pickBestZhVoice() {
-      if (!('speechSynthesis' in window)) return null;
-      const voices = window.speechSynthesis.getVoices() || [];
-      // 優先挑選本機已下載的台灣繁體中文女聲（避免 iOS 選到未下載的雲端語音而無聲）
-      const localTwVoices = voices.filter(
-        (v) => v.lang && v.lang.replace('_', '-').toLowerCase() === 'zh-tw' && v.localService
-      );
-      if (localTwVoices.length > 0) {
-        return (
-          localTwVoices.find((v) => /meijia|美佳|female|google|yating|hsiaochen/i.test(v.name)) ||
-          localTwVoices[0]
-        );
+      if (/星期幾|今天幾號|日期/.test(text)) {
+        const now = new Date();
+        const days = ['日', '一', '二', '三', '四', '五', '六'];
+        return `今天是 ${now.getMonth() + 1} 月 ${now.getDate()} 日，星期${days[now.getDay()]}喔！`;
       }
-      return (
-        voices.find((v) => v.lang && v.lang.replace('_', '-').toLowerCase() === 'zh-tw') ||
-        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('zh')) ||
-        null
-      );
+      if (/吃什麼|肚子餓|好餓|晚餐|午餐|早餐/.test(text)) {
+        const foods = ['香噴噴的拉麵', '咖哩飯', '炸雞排配珍奶', '義大利麵', '溫熱的牛肉麵', '壽司'];
+        const pick = foods[Math.floor(Math.random() * foods.length)];
+        return `${callMe}肚子餓了嗎？我推薦今天吃${pick}，感覺超滿足的！`;
+      }
+      if (/剪刀|石頭|布|猜拳/.test(text)) {
+        const hands = ['剪刀', '石頭', '布'];
+        const pick = hands[Math.floor(Math.random() * hands.length)];
+        return `猜拳嗎？我出「${pick}」！嘿嘿，是誰贏了呢？`;
+      }
+      if (/累|辛苦|好煩|難過|壓力|不開心/.test(text)) return `${callMe}拍拍你，你已經很努力了！深呼吸一下，不管發生什麼事，蕾蕾都會陪著你喔！`;
+      if (/開心|高興|太好了|爽/.test(text)) return `太棒了！看到${state.userName || '你'}這麼開心，我也跟著心情好好喔！`;
+      if (/笑話/.test(text)) {
+        const jokes = [
+          '有一天小魚問大魚，你最喜歡吃什麼？大魚說，我喜歡吃你這種會發問的魚！哈哈！',
+          '為什麼北極熊不吃企鵝？因為牠們住在地球的兩端，太遠啦！嘿嘿！',
+          '小明問媽媽，為什麼電腦這麼冷靜？因為它有很多視窗可以透氣呀！'
+        ];
+        return jokes[Math.floor(Math.random() * jokes.length)];
+      }
+      if (/水手服|蝴蝶結|衣服|頭髮/.test(text)) return '這是我最喜歡的水藍色高馬尾和粉色大蝴蝶結喔！你喜歡嗎？';
+      if (/眼睛|看我|追蹤/.test(text)) return '我的眼睛會一直專心看著你喔！有沒有覺得我很認真呀？';
+      if (/謝謝|感謝/.test(text)) return '不客氣！能幫上忙我也很開心喔！';
+      if (/喜歡你|愛你/.test(text)) return `哇！我也最喜歡跟${state.userName || '你'}一起聊天了！`;
+      if (/無聊|做什麼|幹嘛/.test(text)) return '無聊的話可以跟我猜拳、聽我講笑話，或在設定裡輸入 AI 金鑰跟我聊任何話題喔！';
+      if (/再見|掰掰|拜拜/.test(text)) return `${callMe}掰掰！記得有空要再回來找蕾蕾玩喔！`;
+      if (/嗎|呢|\?|？/.test(text)) return `${callMe}這個問題很有趣耶！我覺得只要是你喜歡的決定都很棒，你覺得呢？`;
+
+      const fallbackReplies = [
+        `${callMe}原來如此！「${text}」聽起來很有趣，再多跟我說一點嘛！`,
+        `嗯嗯，關於「${text}」，我都有認真聽喔！那接下來呢？`,
+        `哈哈，跟${state.userName || '你'}聊天真好玩！你還有什麼想跟我分享的嗎？`
+      ];
+      return fallbackReplies[Math.floor(Math.random() * fallbackReplies.length)];
     }
 
-    // 在使用者點擊當下同步解鎖 iOS Safari 語音播放權限（供語音辨識非同步回覆使用）
-    function unlockSpeechAudio() {
-      if (isAudioUnlocked || !('speechSynthesis' in window)) return;
-      try {
-        const silent = new SpeechSynthesisUtterance('');
-        silent.volume = 0;
-        window.speechSynthesis.speak(silent);
-        isAudioUnlocked = true;
-      } catch (err) {
-        // 忽略解鎖異常
+    // 呼叫 Gemini API 進行真正的 AI 多輪智慧對話（需使用者於設定填入免費 API Key）
+    async function fetchAiReply(userText) {
+      const apiKey = (state.apiKey || '').trim();
+      if (!apiKey) return getLeileiReply(userText);
+
+      const systemPrompt =
+        '你是「蕾蕾」，一位活潑可愛、綁著水藍色高馬尾、戴著粉色大蝴蝶結、穿著水手服的 Q 版動漫少女。請用自然親切的繁體中文和使用者聊天，每次回覆控制在 1 到 2 句（約 15～45 字），口氣甜美生動，適合直接朗讀出來，不要使用 Markdown 符號或表情符號。';
+
+      const contents = [
+        ...chatHistory.slice(-8),
+        { role: 'user', parts: [{ text: userText }] }
+      ];
+
+      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      for (const model of models) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: systemPrompt }] },
+              contents,
+              generationConfig: { temperature: 0.85, maxOutputTokens: 140 }
+            })
+          });
+          if (!res.ok) continue;
+          const data = await res.json();
+          const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (reply) {
+            chatHistory.push({ role: 'user', parts: [{ text: userText }] });
+            chatHistory.push({ role: 'model', parts: [{ text: reply }] });
+            return reply.replace(/[*_`#]/g, '');
+          }
+        } catch (err) {
+          // 嘗試下一個模型或降級回內建對話
+        }
+      }
+      showNotice('AI 連線失敗（請確認 API Key 是否正確），已暫時改用內建模式回覆。');
+      return getLeileiReply(userText);
+    }
+
+    async function handleUserMessage(userText, fromVoice = false) {
+      const clean = (userText || '').trim();
+      if (!clean || state.isThinking) return;
+
+      state.lastInputWasVoice = fromVoice;
+      hideNotice();
+
+      if (state.apiKey && state.apiKey.trim().length > 10) {
+        state.isThinking = true;
+        showBubble('嗯...讓我想一下喔...', clean);
+        const reply = await fetchAiReply(clean);
+        state.isThinking = false;
+        speakText(reply, clean);
+      } else {
+        const reply = getLeileiReply(clean);
+        speakText(reply, clean);
       }
     }
 
     function finishSpeaking() {
+      const wasSpeaking = state.isSpeaking;
       state.isSpeaking = false;
       if (speakSafetyTimer) {
         clearTimeout(speakSafetyTimer);
@@ -851,22 +975,21 @@
         speechStartWatchdog = null;
       }
       if (bubbleHideTimer) clearTimeout(bubbleHideTimer);
-      bubbleHideTimer = setTimeout(hideBubble, 1800);
+      bubbleHideTimer = setTimeout(hideBubble, 2600);
+
+      // 若開啟「連續語音對話」且上一句是用說的，講完自動再開啟麥克風傾聽下一句
+      if (wasSpeaking && state.autoListen && state.lastInputWasVoice && !state.isListening) {
+        setTimeout(() => {
+          if (!state.isSpeaking && !state.isListening) {
+            toggleListening(true);
+          }
+        }, 450);
+      }
     }
 
-    function speakText(text) {
+    function speakText(text, userText = '') {
       if (!text) return;
-      showBubble(text);
-
-      // 若瀏覽器不支援語音合成，仍以模擬節奏動嘴展示
-      if (!('speechSynthesis' in window)) {
-        state.isSpeaking = true;
-        const approxMs = Math.min(Math.max(text.length * 220, 1400), 6000);
-        if (speakSafetyTimer) clearTimeout(speakSafetyTimer);
-        speakSafetyTimer = setTimeout(finishSpeaking, approxMs);
-        return;
-      }
-
+      showBubble(text, userText);
       try {
         const synth = window.speechSynthesis;
         // 避免 iOS Safari 在閒置時呼叫 cancel() 導致下一句被吞音
@@ -951,19 +1074,19 @@
       if (!btnMic || !btnMicLabel || !micIcon) return;
       if (listening) {
         btnMic.classList.add('border-pink-400', 'bg-pink-500/20', 'text-pink-100');
-        btnMic.classList.remove('border-pink-400/40', 'bg-slate-900/90', 'text-pink-200');
+        btnMic.classList.remove('border-pink-400/50', 'bg-slate-900/90', 'text-pink-200');
         micIcon.classList.add('animate-pulse');
-        btnMicLabel.textContent = '正在聽你說話...';
+        btnMicLabel.textContent = '傾聽中...';
       } else {
         btnMic.classList.remove('border-pink-400', 'bg-pink-500/20', 'text-pink-100');
-        btnMic.classList.add('border-pink-400/40', 'bg-slate-900/90', 'text-pink-200');
+        btnMic.classList.add('border-pink-400/50', 'bg-slate-900/90', 'text-pink-200');
         micIcon.classList.remove('animate-pulse');
-        btnMicLabel.textContent = '對蕾蕾說話';
+        btnMicLabel.textContent = '說話';
       }
     }
 
-    function toggleListening() {
-      hideNotice();
+    function toggleListening(isAutoTrigger = false) {
+      if (!isAutoTrigger) hideNotice();
       // 點擊麥克風時先同步解鎖 iOS 語音播放，確保辨識完能順利回覆出聲
       unlockSpeechAudio();
 
@@ -975,7 +1098,9 @@
 
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) {
-        showNotice('此瀏覽器不支援語音辨識，建議使用 iPhone Safari 或 Android Chrome，或先按「打招呼」聽蕾蕾說話！');
+        if (!isAutoTrigger) {
+          showNotice('此瀏覽器不支援語音辨識，您可以直接在下方輸入框打字和蕾蕾聊天喔！');
+        }
         return;
       }
 
@@ -994,16 +1119,15 @@
           speechRecognition.onresult = (event) => {
             const transcript = event.results?.[0]?.[0]?.transcript || '';
             updateMicButtonUI(false);
-            const reply = getLeileiReply(transcript);
-            speakText(reply);
+            handleUserMessage(transcript, true);
           };
 
           speechRecognition.onerror = (event) => {
             updateMicButtonUI(false);
             if (event.error === 'not-allowed') {
-              showNotice('麥克風權限被拒絕，請在瀏覽器網址列或系統設定中允許使用麥克風。');
-            } else if (event.error === 'no-speech') {
-              showBubble('好像沒聽到聲音耶，再試一次吧！');
+              showNotice('麥克風權限被拒絕，請在瀏覽器網址列或系統設定中允許麥克風，或改用下方輸入框打字聊天。');
+            } else if (event.error === 'no-speech' && !isAutoTrigger) {
+              showBubble('好像沒聽到聲音耶，再試一次或打字跟我說吧！');
               if (bubbleHideTimer) clearTimeout(bubbleHideTimer);
               bubbleHideTimer = setTimeout(hideBubble, 2200);
             }
@@ -1017,12 +1141,14 @@
         speechRecognition.start();
       } catch (err) {
         updateMicButtonUI(false);
-        showNotice('無法啟動麥克風語音辨識，請確認已透過 HTTPS 網址在 Safari / Chrome 開啟。');
+        if (!isAutoTrigger) {
+          showNotice('無法啟動麥克風語音辨識（部分手機開啟前鏡頭時會限制語音辨識），您也可以直接打字和蕾蕾對話！');
+        }
       }
     }
 
     // ==========================================
-    // 6. 前鏡頭與 MediaPipe Face Landmarker（按需載入）
+    // 6. 前鏡頭與 MediaPipe Face Landmarker（含 iOS CPU 自動降級備援）
     // ==========================================
     async function initFaceLandmarker() {
       if (faceLandmarker) return faceLandmarker;
@@ -1036,18 +1162,32 @@
         'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
       );
 
-      faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-        baseOptions: {
-          modelAssetPath:
-            'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-          delegate: 'GPU'
-        },
-        outputFaceBlendshapes: false,
-        runningMode: 'VIDEO',
-        numFaces: 1
-      });
+      const modelAssetPath =
+        'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+      // iPhone Safari 的 WebGL GPU delegate 常會初始化失敗，因此先嘗試 GPU，失敗自動無縫切換 CPU
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+      const delegatesToTry = isIOS ? ['CPU', 'GPU'] : ['GPU', 'CPU'];
+      let lastError = null;
+
+      for (const delegate of delegatesToTry) {
+        try {
+          faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+            baseOptions: { modelAssetPath, delegate },
+            outputFaceBlendshapes: false,
+            runningMode: 'VIDEO',
+            numFaces: 1
+          });
+          break;
+        } catch (err) {
+          lastError = err;
+        }
+      }
 
       state.isModelLoading = false;
+      if (!faceLandmarker) {
+        throw lastError || new Error('FaceLandmarker 初始化失敗');
+      }
       return faceLandmarker;
     }
 
@@ -1055,12 +1195,12 @@
       hideNotice();
 
       if (window.location.protocol === 'blob:' || window.location.protocol === 'about:') {
-        showNotice('目前在預覽沙盒視窗中，瀏覽器基於安全限制無法開啟前鏡頭。您現在可以直接滑動螢幕測試眼球跟隨；要啟用前鏡頭請在 GitHub Pages 的 HTTPS 網址用 Safari 開啟。');
+        showNotice('目前在預覽沙盒視窗中，瀏覽器基於安全限制無法開啟前鏡頭。要啟用前鏡頭請在 GitHub Pages 的 HTTPS 網址用 Safari 開啟。');
         return;
       }
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showNotice('此環境不支援前鏡頭存取，請確認使用 HTTPS 網址並以 Safari 或 Chrome 開啟。');
+        showNotice('此瀏覽器不支援前鏡頭存取，請確認使用 HTTPS 網址並以 iPhone Safari 或 Chrome 開啟（勿用 LINE 內建瀏覽器）。');
         return;
       }
 
@@ -1071,7 +1211,7 @@
         // 必須在使用者點擊當下第一時間呼叫 getUserMedia，避免 Safari 手勢權限過期
         mediaStream = await navigator.mediaDevices.getUserMedia({
           video: {
-            facingMode: 'user',
+            facingMode: { ideal: 'user' },
             width: { ideal: 480 },
             height: { ideal: 640 }
           },
@@ -1079,8 +1219,23 @@
         });
 
         if (videoEl) {
+          videoEl.muted = true;
+          videoEl.playsInline = true;
+          videoEl.setAttribute('playsinline', '');
+          videoEl.setAttribute('webkit-playsinline', '');
           videoEl.srcObject = mediaStream;
           await videoEl.play();
+
+          // 等待影片尺寸就緒（iOS Safari 必須等到 videoWidth > 0 才能送進 MediaPipe）
+          await new Promise((resolve) => {
+            if (videoEl.videoWidth > 0) return resolve();
+            const onReady = () => {
+              videoEl.removeEventListener('loadeddata', onReady);
+              resolve();
+            };
+            videoEl.addEventListener('loadeddata', onReady);
+            setTimeout(resolve, 1500);
+          });
         }
 
         await initFaceLandmarker();
@@ -1100,10 +1255,14 @@
         updateStatus('前鏡頭追蹤中（請面向鏡頭）', 'bg-emerald-400');
       } catch (err) {
         stopCamera();
-        const msg =
-          err && err.name === 'NotAllowedError'
-            ? '前鏡頭權限被拒絕，請在瀏覽器設定中允許相機權限後再試一次。'
-            : '無法開啟前鏡頭或載入 AI 模型，請確認網路連線正常並在 HTTPS 網址下使用。';
+        let msg = '無法開啟前鏡頭或載入 AI 模型。';
+        if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+          msg = '前鏡頭權限被拒絕，請到 iPhone「設定 → Safari → 相機」設為允許，再重新整理頁面。';
+        } else if (err && err.name === 'NotFoundError') {
+          msg = '找不到可用的前鏡頭裝置。';
+        } else if (err && err.message) {
+          msg = `鏡頭追蹤啟動失敗（${err.name || 'Error'}: ${err.message}）。請確認網路正常並使用 Safari 開啟。`;
+        }
         showNotice(msg);
       } finally {
         if (btnCamera) btnCamera.disabled = false;
@@ -1154,7 +1313,8 @@
     }
 
     function processCameraFrame(now) {
-      if (!state.isCameraActive || !faceLandmarker || !videoEl || videoEl.readyState < 2) return;
+      if (!state.isCameraActive || !faceLandmarker || !videoEl) return;
+      if (videoEl.readyState < 2 || videoEl.videoWidth === 0 || videoEl.videoHeight === 0) return;
       if (videoEl.currentTime === lastVideoTime) return;
       lastVideoTime = videoEl.currentTime;
 
@@ -1425,8 +1585,20 @@
 
     if (btnCloseNotice) btnCloseNotice.addEventListener('click', hideNotice);
     if (btnTalk) btnTalk.addEventListener('click', speakRandomGreeting);
-    if (btnMic) btnMic.addEventListener('click', toggleListening);
+    if (btnMic) btnMic.addEventListener('click', () => toggleListening(false));
     if (btnCalibrate) btnCalibrate.addEventListener('click', calibrateCenter);
+
+    if (chatForm && chatInput) {
+      chatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        unlockSpeechAudio();
+        const text = chatInput.value.trim();
+        if (!text) return;
+        chatInput.value = '';
+        chatInput.blur();
+        handleUserMessage(text, false);
+      });
+    }
 
     if (btnCamera) {
       btnCamera.addEventListener('click', () => {
@@ -1441,7 +1613,8 @@
     if (btnTogglePip && pipContainer) {
       btnTogglePip.addEventListener('click', () => {
         state.showPip = !state.showPip;
-        pipContainer.classList.toggle('hidden', !state.showPip);
+        pipContainer.classList.toggle('opacity-0', !state.showPip);
+        pipContainer.classList.toggle('pointer-events-none', !state.showPip);
         if (pipBtnLabel) pipBtnLabel.textContent = state.showPip ? '隱藏預覽' : '顯示預覽';
       });
     }
@@ -1467,6 +1640,26 @@
     if (optParallax) {
       optParallax.addEventListener('change', (e) => {
         state.enableParallax = e.target.checked;
+      });
+    }
+    if (optAutoListen) {
+      optAutoListen.addEventListener('change', (e) => {
+        state.autoListen = e.target.checked;
+      });
+    }
+    if (optApiKey) {
+      optApiKey.addEventListener('input', (e) => {
+        state.apiKey = e.target.value.trim();
+        updateAiBadge();
+        try {
+          if (state.apiKey) {
+            localStorage.setItem('leilei_gemini_api_key', state.apiKey);
+          } else {
+            localStorage.removeItem('leilei_gemini_api_key');
+          }
+        } catch (err) {
+          // 忽略儲存異常
+        }
       });
     }
     if (optSensitivity) {
