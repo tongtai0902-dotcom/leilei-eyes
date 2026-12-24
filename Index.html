@@ -726,12 +726,94 @@
 
     // ==========================================
     // 4. 工具函式
-// ... existing code ... -->
+    // ==========================================
+    function clamp(val, min, max) {
+      return Math.min(Math.max(val, min), max);
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function showNotice(msg) {
+      if (!noticeBanner || !noticeText) return;
+      noticeText.textContent = msg;
+      noticeBanner.classList.remove('hidden');
+    }
+
+    function hideNotice() {
+      if (!noticeBanner) return;
+      noticeBanner.classList.add('hidden');
+    }
+
+    function updateStatus(text, colorClass = 'bg-amber-400') {
+      if (statusText) statusText.textContent = text;
+      if (statusDot) {
+        statusDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${colorClass}`;
+      }
+    }
+
+    function showBubble(text) {
+      if (!speechBubble || !speechBubbleText) return;
+      if (bubbleHideTimer) {
+        clearTimeout(bubbleHideTimer);
+        bubbleHideTimer = null;
+      }
+      speechBubbleText.textContent = text;
+      speechBubble.classList.remove('opacity-0', '-translate-y-2');
+      speechBubble.classList.add('opacity-100', 'translate-y-0');
+    }
+
+    function hideBubble() {
+      if (!speechBubble) return;
+      speechBubble.classList.remove('opacity-100', 'translate-y-0');
+      speechBubble.classList.add('opacity-0', '-translate-y-2');
+    }
+
+    // ==========================================
+    // 5. 免費版語音合成 (TTS)、語音辨識 (STT) 與嘴型同步
+    // ==========================================
+    const leileiGreetings = [
+      '哈囉！我是蕾蕾，今天也要開心喔！',
+      '咦？你在看我嗎？我的眼睛會一直跟著你喔！',
+      '這件水手服跟粉色蝴蝶結是不是很可愛呀？',
+      '隨時都可以按麥克風跟我聊天喔！',
+      '辛苦了，記得多喝水、讓眼睛休息一下喔！',
+      '嘿嘿，被你點到了！你想跟我說什麼呢？'
+    ];
+
+    function getLeileiReply(transcript) {
+      const text = (transcript || '').trim();
+      if (!text) return '我剛剛沒聽清楚，可以再說一次嗎？';
+
+      if (/早安|早上好/.test(text)) return '早安呀！今天也要元氣滿滿喔！';
+      if (/午安|中午好/.test(text)) return '午安！記得吃午餐休息一下喔！';
+      if (/晚安|睡覺/.test(text)) return '晚安，祝你有個甜甜的好夢喔！';
+      if (/可愛|漂亮|好看|美/.test(text)) return '嘿嘿，謝謝誇獎！你這樣說我會害羞啦！';
+      if (/名字|是誰|叫什麼/.test(text)) return '我是穿著水手服的蕾蕾，很高興認識你！';
+      if (/幾點|時間/.test(text)) {
+        const now = new Date();
+        const h = now.getHours();
+        const m = String(now.getMinutes()).padStart(2, '0');
+        return `現在是 ${h} 點 ${m} 分喔！`;
+      }
+      if (/累|辛苦|好煩|難過/.test(text)) return '拍拍你，你已經很努力了！深呼吸一下，蕾蕾陪著你喔！';
+      if (/笑話/.test(text)) return '有一天小魚問大魚，你最喜歡吃什麼？大魚說，我喜歡吃你這種會發問的魚！哈哈！';
+      if (/水手服|蝴蝶結|衣服|頭髮/.test(text)) return '這是我最喜歡的水藍色高馬尾和粉色大蝴蝶結喔！';
+      if (/謝謝|感謝/.test(text)) return '不客氣！能幫上忙我也很開心喔！';
+      if (/喜歡你|愛你/.test(text)) return '哇！我也最喜歡跟你一起聊天了！';
+      if (/再見|掰掰|拜拜/.test(text)) return '掰掰！記得有空要再回來找蕾蕾玩喔！';
+
+      return `你剛剛說了「${text}」對吧？蕾蕾都有認真在聽喔！`;
+    }
+
     function pickBestZhVoice() {
       if (!('speechSynthesis' in window)) return null;
       const voices = window.speechSynthesis.getVoices() || [];
       // 優先挑選本機已下載的台灣繁體中文女聲（避免 iOS 選到未下載的雲端語音而無聲）
-      const localTwVoices = voices.filter((v) => v.lang && v.lang.replace('_', '-').toLowerCase() === 'zh-tw' && v.localService);
+      const localTwVoices = voices.filter(
+        (v) => v.lang && v.lang.replace('_', '-').toLowerCase() === 'zh-tw' && v.localService
+      );
       if (localTwVoices.length > 0) {
         return (
           localTwVoices.find((v) => /meijia|美佳|female|google|yating|hsiaochen/i.test(v.name)) ||
@@ -853,7 +935,33 @@
         finishSpeaking();
       }
     }
-// ... existing code ... -->
+
+    function speakRandomGreeting() {
+      hideNotice();
+      let idx = Math.floor(Math.random() * leileiGreetings.length);
+      if (idx === lastTalkIndex) {
+        idx = (idx + 1) % leileiGreetings.length;
+      }
+      lastTalkIndex = idx;
+      speakText(leileiGreetings[idx]);
+    }
+
+    function updateMicButtonUI(listening) {
+      state.isListening = listening;
+      if (!btnMic || !btnMicLabel || !micIcon) return;
+      if (listening) {
+        btnMic.classList.add('border-pink-400', 'bg-pink-500/20', 'text-pink-100');
+        btnMic.classList.remove('border-pink-400/40', 'bg-slate-900/90', 'text-pink-200');
+        micIcon.classList.add('animate-pulse');
+        btnMicLabel.textContent = '正在聽你說話...';
+      } else {
+        btnMic.classList.remove('border-pink-400', 'bg-pink-500/20', 'text-pink-100');
+        btnMic.classList.add('border-pink-400/40', 'bg-slate-900/90', 'text-pink-200');
+        micIcon.classList.remove('animate-pulse');
+        btnMicLabel.textContent = '對蕾蕾說話';
+      }
+    }
+
     function toggleListening() {
       hideNotice();
       // 點擊麥克風時先同步解鎖 iOS 語音播放，確保辨識完能順利回覆出聲
@@ -864,4 +972,542 @@
         updateMicButtonUI(false);
         return;
       }
-// ... existing code ... -->
+
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        showNotice('此瀏覽器不支援語音辨識，建議使用 iPhone Safari 或 Android Chrome，或先按「打招呼」聽蕾蕾說話！');
+        return;
+      }
+
+      try {
+        if (!speechRecognition) {
+          speechRecognition = new SpeechRec();
+          speechRecognition.lang = 'zh-TW';
+          speechRecognition.interimResults = false;
+          speechRecognition.maxAlternatives = 1;
+
+          speechRecognition.onstart = () => {
+            updateMicButtonUI(true);
+            showBubble('我在聽喔，請說～');
+          };
+
+          speechRecognition.onresult = (event) => {
+            const transcript = event.results?.[0]?.[0]?.transcript || '';
+            updateMicButtonUI(false);
+            const reply = getLeileiReply(transcript);
+            speakText(reply);
+          };
+
+          speechRecognition.onerror = (event) => {
+            updateMicButtonUI(false);
+            if (event.error === 'not-allowed') {
+              showNotice('麥克風權限被拒絕，請在瀏覽器網址列或系統設定中允許使用麥克風。');
+            } else if (event.error === 'no-speech') {
+              showBubble('好像沒聽到聲音耶，再試一次吧！');
+              if (bubbleHideTimer) clearTimeout(bubbleHideTimer);
+              bubbleHideTimer = setTimeout(hideBubble, 2200);
+            }
+          };
+
+          speechRecognition.onend = () => {
+            updateMicButtonUI(false);
+          };
+        }
+
+        speechRecognition.start();
+      } catch (err) {
+        updateMicButtonUI(false);
+        showNotice('無法啟動麥克風語音辨識，請確認已透過 HTTPS 網址在 Safari / Chrome 開啟。');
+      }
+    }
+
+    // ==========================================
+    // 6. 前鏡頭與 MediaPipe Face Landmarker（按需載入）
+    // ==========================================
+    async function initFaceLandmarker() {
+      if (faceLandmarker) return faceLandmarker;
+      state.isModelLoading = true;
+      updateStatus('載入 AI 人臉偵測模型中...', 'bg-sky-400 animate-pulse');
+
+      const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+      const { FaceLandmarker, FilesetResolver } = vision;
+
+      const filesetResolver = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+      );
+
+      faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+        baseOptions: {
+          modelAssetPath:
+            'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+          delegate: 'GPU'
+        },
+        outputFaceBlendshapes: false,
+        runningMode: 'VIDEO',
+        numFaces: 1
+      });
+
+      state.isModelLoading = false;
+      return faceLandmarker;
+    }
+
+    async function startCamera() {
+      hideNotice();
+
+      if (window.location.protocol === 'blob:' || window.location.protocol === 'about:') {
+        showNotice('目前在預覽沙盒視窗中，瀏覽器基於安全限制無法開啟前鏡頭。您現在可以直接滑動螢幕測試眼球跟隨；要啟用前鏡頭請在 GitHub Pages 的 HTTPS 網址用 Safari 開啟。');
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showNotice('此環境不支援前鏡頭存取，請確認使用 HTTPS 網址並以 Safari 或 Chrome 開啟。');
+        return;
+      }
+
+      if (btnCamera) btnCamera.disabled = true;
+      updateStatus('請求前鏡頭權限中...', 'bg-sky-400 animate-pulse');
+
+      try {
+        // 必須在使用者點擊當下第一時間呼叫 getUserMedia，避免 Safari 手勢權限過期
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'user',
+            width: { ideal: 480 },
+            height: { ideal: 640 }
+          },
+          audio: false
+        });
+
+        if (videoEl) {
+          videoEl.srcObject = mediaStream;
+          await videoEl.play();
+        }
+
+        await initFaceLandmarker();
+
+        state.isCameraActive = true;
+        state.faceDetected = false;
+        lastVideoTime = -1;
+        filterX.reset();
+        filterY.reset();
+
+        if (btnCameraLabel) btnCameraLabel.textContent = '停止前鏡頭追蹤';
+        if (btnCamera) {
+          btnCamera.classList.remove('from-sky-500', 'to-indigo-500', 'hover:from-sky-400', 'hover:to-indigo-400');
+          btnCamera.classList.add('from-rose-500', 'to-pink-500', 'hover:from-rose-400', 'hover:to-pink-400');
+        }
+        if (simHint) simHint.classList.add('opacity-60');
+        updateStatus('前鏡頭追蹤中（請面向鏡頭）', 'bg-emerald-400');
+      } catch (err) {
+        stopCamera();
+        const msg =
+          err && err.name === 'NotAllowedError'
+            ? '前鏡頭權限被拒絕，請在瀏覽器設定中允許相機權限後再試一次。'
+            : '無法開啟前鏡頭或載入 AI 模型，請確認網路連線正常並在 HTTPS 網址下使用。';
+        showNotice(msg);
+      } finally {
+        if (btnCamera) btnCamera.disabled = false;
+      }
+    }
+
+    function stopCamera() {
+      state.isCameraActive = false;
+      state.faceDetected = false;
+      state.rawLandmark = null;
+
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        mediaStream = null;
+      }
+      if (videoEl) {
+        videoEl.srcObject = null;
+      }
+      if (pipCtx && pipCanvas) {
+        pipCtx.clearRect(0, 0, pipCanvas.width, pipCanvas.height);
+      }
+
+      if (btnCameraLabel) btnCameraLabel.textContent = '開啟前鏡頭追蹤';
+      if (btnCamera) {
+        btnCamera.classList.remove('from-rose-500', 'to-pink-500', 'hover:from-rose-400', 'hover:to-pink-400');
+        btnCamera.classList.add('from-sky-500', 'to-indigo-500', 'hover:from-sky-400', 'hover:to-indigo-400');
+      }
+      if (simHint) simHint.classList.remove('opacity-60');
+      updateStatus('待機模擬中（滑動螢幕測試）', 'bg-amber-400 animate-pulse');
+    }
+
+    function calibrateCenter() {
+      if (state.isCameraActive && state.rawLandmark) {
+        state.centerX = state.rawLandmark.x;
+        state.centerY = state.rawLandmark.y;
+        filterX.reset(0);
+        filterY.reset(0);
+        showBubble('視線中心校正完成！');
+        if (bubbleHideTimer) clearTimeout(bubbleHideTimer);
+        bubbleHideTimer = setTimeout(hideBubble, 1800);
+      } else {
+        state.targetX = 0;
+        state.targetY = 0;
+        showBubble('已重置回正中央視線！');
+        if (bubbleHideTimer) clearTimeout(bubbleHideTimer);
+        bubbleHideTimer = setTimeout(hideBubble, 1600);
+      }
+    }
+
+    function processCameraFrame(now) {
+      if (!state.isCameraActive || !faceLandmarker || !videoEl || videoEl.readyState < 2) return;
+      if (videoEl.currentTime === lastVideoTime) return;
+      lastVideoTime = videoEl.currentTime;
+
+      try {
+        const result = faceLandmarker.detectForVideo(videoEl, now);
+        const dt = Math.min((now - state.lastDetectTime) / 1000, 0.1);
+        state.lastDetectTime = now;
+
+        if (result && result.faceLandmarks && result.faceLandmarks.length > 0) {
+          const lm = result.faceLandmarks[0];
+          // 取雙眼外角中點（更穩定）並結合鼻尖偏移量（捕捉微幅轉頭）
+          const leftEyeOuter = lm[33];
+          const rightEyeOuter = lm[263];
+          const noseTip = lm[1];
+
+          const eyeMidX = (leftEyeOuter.x + rightEyeOuter.x) * 0.5;
+          const eyeMidY = (leftEyeOuter.y + rightEyeOuter.y) * 0.5;
+          const interOcular = Math.hypot(rightEyeOuter.x - leftEyeOuter.x, rightEyeOuter.y - leftEyeOuter.y);
+          const distScale = clamp(0.18 / Math.max(interOcular, 0.06), 0.75, 1.55);
+
+          // 融合臉部位置與轉頭傾向
+          const yawOffset = (noseTip.x - eyeMidX) * 1.1;
+          const pitchOffset = (noseTip.y - eyeMidY - 0.06) * 0.6;
+          const combinedX = eyeMidX + yawOffset;
+          const combinedY = eyeMidY + pitchOffset;
+
+          state.rawLandmark = { x: combinedX, y: combinedY };
+
+          let dx = (combinedX - state.centerX) * 2.4 * state.sensitivity * distScale;
+          let dy = (combinedY - state.centerY) * 2.6 * state.sensitivity * distScale;
+
+          if (state.mirrorX) dx = -dx;
+
+          // 使用雙曲正切柔和壓縮極端值，避免眼球僵硬撞邊
+          const softX = Math.tanh(dx);
+          const softY = Math.tanh(dy);
+
+          state.targetX = clamp(filterX.filter(softX, dt), -1, 1);
+          state.targetY = clamp(filterY.filter(softY, dt), -1, 1);
+
+          if (!state.faceDetected) {
+            state.faceDetected = true;
+            updateStatus('已鎖定人臉，眼球跟隨中', 'bg-emerald-400');
+          }
+
+          // 若開啟 PiP 預覽，繪製追蹤鎖定點
+          if (state.showPip && pipCtx && pipCanvas) {
+            const w = pipCanvas.clientWidth || 128;
+            const h = pipCanvas.clientHeight || 160;
+            if (pipCanvas.width !== w || pipCanvas.height !== h) {
+              pipCanvas.width = w;
+              pipCanvas.height = h;
+            }
+            pipCtx.clearRect(0, 0, w, h);
+            const drawX = (1 - eyeMidX) * w;
+            const drawY = eyeMidY * h;
+            pipCtx.beginPath();
+            pipCtx.arc(drawX, drawY, 5, 0, Math.PI * 2);
+            pipCtx.fillStyle = '#38bdf8';
+            pipCtx.fill();
+            pipCtx.lineWidth = 2;
+            pipCtx.strokeStyle = '#ffffff';
+            pipCtx.stroke();
+          }
+        } else {
+          if (state.faceDetected) {
+            state.faceDetected = false;
+            updateStatus('未偵測到人臉（請移回鏡頭前）', 'bg-amber-400 animate-pulse');
+          }
+          // 找不到人臉時緩慢回到正中央
+          state.targetX = lerp(state.targetX, 0, 0.04);
+          state.targetY = lerp(state.targetY, 0, 0.04);
+        }
+      } catch (err) {
+        // 忽略單幀偵測異常，維持迴圈穩定
+      }
+    }
+
+    // ==========================================
+    // 7. 角色動態渲染與自然眨眼迴圈
+    // ==========================================
+    function applyCharacterTransform(dt, now) {
+      // 自然微掃視（讓眼神更有生命力，不會定格）
+      if (now > state.nextMicroTime) {
+        state.microX = (Math.random() - 0.5) * 0.08;
+        state.microY = (Math.random() - 0.5) * 0.06;
+        state.nextMicroTime = now + 1400 + Math.random() * 2400;
+      }
+
+      const goalX = clamp(state.targetX + state.microX, -1, 1);
+      const goalY = clamp(state.targetY + state.microY, -1, 1);
+
+      // 依幀率正規化的平滑係數（60fps 基準）
+      const frameScale = Math.min(dt * 60, 2.5);
+      const eyeFactor = clamp(state.smoothness * 1.45 * frameScale, 0.04, 0.85);
+      const headFactor = clamp(state.smoothness * 0.58 * frameScale, 0.02, 0.45);
+      const hiFactor = clamp(state.smoothness * 0.95 * frameScale, 0.03, 0.65);
+
+      state.eyeX = lerp(state.eyeX, goalX, eyeFactor);
+      state.eyeY = lerp(state.eyeY, goalY, eyeFactor);
+      state.headX = lerp(state.headX, goalX, headFactor);
+      state.headY = lerp(state.headY, goalY, headFactor);
+      state.highlightX = lerp(state.highlightX, state.eyeX, hiFactor);
+      state.highlightY = lerp(state.highlightY, state.eyeY, hiFactor);
+
+      // 溫柔呼吸律動
+      state.breathPhase += dt * 1.8;
+      const breathY = Math.sin(state.breathPhase) * 1.6;
+
+      // 1. 瞳孔位移（橢圓邊界限制）
+      const px = state.eyeX * state.maxEyeX;
+      const py = state.eyeY * state.maxEyeY;
+      if (pupilLeft) pupilLeft.setAttribute('transform', `translate(${px.toFixed(2)}, ${py.toFixed(2)})`);
+      if (pupilRight) pupilRight.setAttribute('transform', `translate(${px.toFixed(2)}, ${py.toFixed(2)})`);
+
+      // 2. 瞳孔高光微幅果凍慣性
+      const hx = (state.highlightX - state.eyeX) * 2.4;
+      const hy = (state.highlightY - state.eyeY) * 2.4;
+      if (highlightLeft) highlightLeft.setAttribute('transform', `translate(${hx.toFixed(2)}, ${hy.toFixed(2)})`);
+      if (highlightRight) highlightRight.setAttribute('transform', `translate(${hx.toFixed(2)}, ${hy.toFixed(2)})`);
+
+      // 3. 上眼皮與眉毛隨視線上下聯動（往下看時微微下垂，更自然）
+      const lidOffset = state.eyeY > 0 ? state.eyeY * 2.8 : state.eyeY * 1.1;
+      if (upperLidLeft) upperLidLeft.setAttribute('transform', `translate(0, ${lidOffset.toFixed(2)})`);
+      if (upperLidRight) upperLidRight.setAttribute('transform', `translate(0, ${lidOffset.toFixed(2)})`);
+
+      const browTalkLift = state.isSpeaking ? -1.8 : 0;
+      const browY = state.eyeY * 2.0 + browTalkLift;
+      if (eyebrows) eyebrows.setAttribute('transform', `translate(0, ${browY.toFixed(2)})`);
+
+      // 4. 頭部與頭髮立體視差微動
+      if (state.enableParallax) {
+        const headTx = state.headX * 4.5;
+        const headTy = state.headY * 3.2 + breathY;
+        const headRot = state.headX * 1.8;
+        const frontHairTx = state.headX * 6.2;
+        const frontHairTy = state.headY * 4.0 + breathY * 1.05;
+        const backHairTx = -state.headX * 3.8;
+        const backHairTy = -state.headY * 2.0 + breathY * 0.85;
+
+        if (layerHead) {
+          layerHead.setAttribute(
+            'transform',
+            `translate(${headTx.toFixed(2)}, ${headTy.toFixed(2)}) rotate(${headRot.toFixed(2)} 192 220)`
+          );
+        }
+        if (layerFrontHair) {
+          layerFrontHair.setAttribute(
+            'transform',
+            `translate(${frontHairTx.toFixed(2)}, ${frontHairTy.toFixed(2)}) rotate(${(headRot * 1.1).toFixed(2)} 192 220)`
+          );
+        }
+        if (layerBackHair) {
+          layerBackHair.setAttribute(
+            'transform',
+            `translate(${backHairTx.toFixed(2)}, ${backHairTy.toFixed(2)}) rotate(${(headRot * 0.7).toFixed(2)} 192 220)`
+          );
+        }
+      } else {
+        if (layerHead) layerHead.setAttribute('transform', `translate(0, ${breathY.toFixed(2)})`);
+        if (layerFrontHair) layerFrontHair.setAttribute('transform', `translate(0, ${breathY.toFixed(2)})`);
+        if (layerBackHair) layerBackHair.setAttribute('transform', `translate(0, ${(breathY * 0.8).toFixed(2)})`);
+      }
+
+      // 5. 動態對嘴（說話時隨節奏平滑張合）
+      let targetMouth = 0;
+      if (state.isSpeaking) {
+        state.talkPhase += dt * 15 * state.voiceRate;
+        state.syllablePulse = Math.max(0, state.syllablePulse - dt * 3.8);
+        const wave = 0.45 + 0.35 * Math.sin(state.talkPhase) + 0.2 * Math.sin(state.talkPhase * 2.3);
+        targetMouth = clamp(wave * 0.75 + state.syllablePulse * 0.35, 0.16, 1.0);
+      }
+      state.mouthOpen = lerp(state.mouthOpen, targetMouth, clamp(dt * 22, 0.1, 0.6));
+
+      if (mouthIdle && mouthTalk) {
+        if (state.mouthOpen > 0.08) {
+          mouthIdle.setAttribute('opacity', '0');
+          mouthTalk.setAttribute('opacity', '1');
+          const scaleX = 0.88 + state.mouthOpen * 0.16;
+          const scaleY = 0.12 + state.mouthOpen * 0.92;
+          mouthTalk.setAttribute('transform', `translate(192, 267) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`);
+        } else {
+          mouthIdle.setAttribute('opacity', '1');
+          mouthTalk.setAttribute('opacity', '0');
+        }
+      }
+    }
+
+    function animateLoop(now) {
+      const dt = Math.min((now - state.lastFrameTime) / 1000, 0.1);
+      state.lastFrameTime = now;
+
+      processCameraFrame(now);
+      applyCharacterTransform(dt, now);
+      requestAnimationFrame(animateLoop);
+    }
+
+    function triggerBlink() {
+      if (!blinkLeft || !blinkRight) return;
+      blinkLeft.style.transform = 'scaleY(1)';
+      blinkRight.style.transform = 'scaleY(1)';
+      setTimeout(() => {
+        blinkLeft.style.transform = 'scaleY(0)';
+        blinkRight.style.transform = 'scaleY(0)';
+      }, 115);
+    }
+
+    function scheduleBlink() {
+      const nextDelay = 2400 + Math.random() * 3600;
+      setTimeout(() => {
+        triggerBlink();
+        // 偶爾可愛地連續眨兩下
+        if (Math.random() < 0.22) {
+          setTimeout(triggerBlink, 210);
+        }
+        scheduleBlink();
+      }, nextDelay);
+    }
+
+    // ==========================================
+    // 8. 觸控 / 滑鼠互動與控制按鈕事件綁定
+    // ==========================================
+    function updateTargetFromPointer(clientX, clientY) {
+      if (state.isCameraActive) return;
+      const rect = stageEl.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      const normX = (clientX - cx) / (rect.width * 0.42);
+      const normY = (clientY - cy) / (rect.height * 0.42);
+      state.targetX = clamp(normX, -1, 1);
+      state.targetY = clamp(normY, -1, 1);
+    }
+
+    if (stageEl) {
+      stageEl.addEventListener('pointerdown', (e) => {
+        tapStartPos = { x: e.clientX, y: e.clientY, t: performance.now() };
+        updateTargetFromPointer(e.clientX, e.clientY);
+      });
+
+      stageEl.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'mouse' || e.buttons > 0) {
+          updateTargetFromPointer(e.clientX, e.clientY);
+        }
+      });
+
+      stageEl.addEventListener('pointerup', (e) => {
+        if (!tapStartPos) return;
+        const dist = Math.hypot(e.clientX - tapStartPos.x, e.clientY - tapStartPos.y);
+        const elapsed = performance.now() - tapStartPos.t;
+        tapStartPos = null;
+        // 輕點蕾蕾角色本體時觸發隨機打招呼
+        if (dist < 14 && elapsed < 380) {
+          speakRandomGreeting();
+        }
+      });
+
+      // 手機觸控專屬監聽，避免滑動時觸發頁面捲動
+      stageEl.addEventListener(
+        'touchmove',
+        (e) => {
+          if (e.touches && e.touches.length > 0) {
+            updateTargetFromPointer(e.touches[0].clientX, e.touches[0].clientY);
+          }
+        },
+        { passive: true }
+      );
+    }
+
+    if (btnCloseNotice) btnCloseNotice.addEventListener('click', hideNotice);
+    if (btnTalk) btnTalk.addEventListener('click', speakRandomGreeting);
+    if (btnMic) btnMic.addEventListener('click', toggleListening);
+    if (btnCalibrate) btnCalibrate.addEventListener('click', calibrateCenter);
+
+    if (btnCamera) {
+      btnCamera.addEventListener('click', () => {
+        if (state.isCameraActive) {
+          stopCamera();
+        } else {
+          startCamera();
+        }
+      });
+    }
+
+    if (btnTogglePip && pipContainer) {
+      btnTogglePip.addEventListener('click', () => {
+        state.showPip = !state.showPip;
+        pipContainer.classList.toggle('hidden', !state.showPip);
+        if (pipBtnLabel) pipBtnLabel.textContent = state.showPip ? '隱藏預覽' : '顯示預覽';
+      });
+    }
+
+    if (btnSettings && settingsDrawer) {
+      btnSettings.addEventListener('click', () => {
+        settingsDrawer.classList.toggle('hidden');
+      });
+    }
+
+    if (btnCloseSettings && settingsDrawer) {
+      btnCloseSettings.addEventListener('click', () => {
+        settingsDrawer.classList.add('hidden');
+      });
+    }
+
+    // 設定面板即時同步
+    if (optMirror) {
+      optMirror.addEventListener('change', (e) => {
+        state.mirrorX = e.target.checked;
+      });
+    }
+    if (optParallax) {
+      optParallax.addEventListener('change', (e) => {
+        state.enableParallax = e.target.checked;
+      });
+    }
+    if (optSensitivity) {
+      optSensitivity.addEventListener('input', (e) => {
+        state.sensitivity = parseFloat(e.target.value);
+        if (valSensitivity) valSensitivity.textContent = `${state.sensitivity.toFixed(1)}x`;
+      });
+    }
+    if (optSmooth) {
+      optSmooth.addEventListener('input', (e) => {
+        state.smoothness = parseFloat(e.target.value);
+        if (valSmooth) valSmooth.textContent = state.smoothness.toFixed(2);
+      });
+    }
+    if (optPitch) {
+      optPitch.addEventListener('input', (e) => {
+        state.voicePitch = parseFloat(e.target.value);
+        if (valPitch) valPitch.textContent = state.voicePitch.toFixed(2);
+      });
+    }
+    if (optRate) {
+      optRate.addEventListener('input', (e) => {
+        state.voiceRate = parseFloat(e.target.value);
+        if (valRate) valRate.textContent = `${state.voiceRate.toFixed(2)}x`;
+      });
+    }
+
+    // 預先載入瀏覽器語音清單（iOS / Chrome 需要監聽 voiceschanged）
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => {
+        window.speechSynthesis.getVoices();
+      };
+    }
+
+    // ==========================================
+    // 9. 啟動主迴圈與自然眨眼
+    // ==========================================
+    state.lastFrameTime = performance.now();
+    requestAnimationFrame(animateLoop);
+    scheduleBlink();
+  </script>
+</body>
+</html>
